@@ -10,7 +10,7 @@ export function Confetti({ trigger }: { trigger: number }) {
   const [pieces, setPieces] = React.useState<{ id: number; left: number; delay: number; color: string; size: number; dur: number }[]>([]);
   React.useEffect(() => {
     if (!trigger || reduced) return;
-    const p = Array.from({ length: 90 }, (_, i) => ({ id: trigger * 1000 + i, left: Math.random() * 100, delay: Math.random() * 0.5, color: COLORS[i % COLORS.length], size: 6 + Math.random() * 7, dur: 2.2 + Math.random() * 1.6 }));
+    const p = Array.from({ length: 90 }, (_, i) => ({ id: trigger * 1000 + i, left: Math.random() * 100, delay: Math.random() * 0.35, color: COLORS[i % COLORS.length], size: 6 + Math.random() * 7, dur: 2.0 + Math.random() * 1.4 }));
     setPieces(p);
     const t = setTimeout(() => setPieces([]), 4200);
     return () => clearTimeout(t);
@@ -19,7 +19,7 @@ export function Confetti({ trigger }: { trigger: number }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-[90] overflow-hidden" aria-hidden>
       {pieces.map((p) => (
-        <span key={p.id} className="absolute top-0 block rounded-[2px]" style={{ left: `${p.left}%`, width: p.size, height: p.size * 0.45, background: p.color, animation: `confetti-fall ${p.dur}s ${p.delay}s cubic-bezier(.2,.6,.4,1) forwards` }} />
+        <span key={p.id} className="absolute top-0 block rounded-[2px] will-change-transform" style={{ left: `${p.left}%`, width: p.size, height: p.size * 0.45, background: p.color, animation: `confetti-fall ${p.dur}s ${p.delay}s cubic-bezier(.2,.6,.4,1) both` }} />
       ))}
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Plus } from "lucide-react";
-import type { Account, AccountCategory, Liquidity, Ownership } from "@/lib/domain/types";
+import type { Account, AccountCategory, Liquidity, Ownership, ValuationSnapshot } from "@/lib/domain/types";
 import { CATEGORY_META, CATEGORY_ORDER, LIQUIDITY_META, CURRENCY_META, isPartial, shareOf, shareLabel } from "@/lib/domain/meta";
 import { useWealth } from "@/components/providers/store";
 import { Modal } from "@/components/ui/dialog";
@@ -50,23 +50,24 @@ export function AccountDialog({ open, onOpenChange, initialCategory, account }: 
     if (ownErr || nameErr) { toast.error(ownErr ?? nameErr!); return; }
     setSaving(true);
     const toSave = { ...a, opened_at: a.opened_at || (!isEdit && initValue ? initDate : a.opened_at) };
-    const ok = await w.actions.upsert("accounts", [toSave], isEdit ? "הנכס עודכן" : "הנכס נוסף בהצלחה");
-    if (ok && !isEdit && initValue) {
+    let initial: ValuationSnapshot | null = null;
+    if (!isEdit && initValue) {
       const typed = parseAmount(initValue);
       const v = typed === null ? null : isPartial(a) ? shareOf(typed, a) : typed;
       if (v !== null) {
         const fx = a.currency === "ILS" ? 1 : fxRateAt(w.data.fx_rates, a.currency, initDate, w.data.settings.fx_source)?.rate ?? null;
         if (fx === null) toast.warning("לא נמצא שער מטבע — יש להזין את השווי ההתחלתי במסך עדכון היתרות");
-        else await w.actions.saveBatch([{
+        else initial = {
           id: uid(), household_id: a.household_id, account_id: a.id, valuation_date: initDate, entered_at: new Date().toISOString(), currency: a.currency,
           value_original: v, gross_value_original: isPartial(a) ? typed : null, fx_rate: fx, fx_source: a.currency === "ILS" ? "base" : w.data.settings.fx_source, value_ils: Math.round(v * fx * 100) / 100,
           cash_ils: a.category === "portfolio" ? 0 : null, invested_ils: a.category === "portfolio" ? Math.round(v * fx * 100) / 100 : null, liabilities_ils: a.category === "portfolio" ? 0 : null,
           cash_breakdown: null, source: "manual", update_type: "initial", supersedes_id: null, notes: "שווי התחלתי",
-        }], [], []);
+        };
       }
     }
+    const ok = await w.actions.saveAccount(toSave, initial, isEdit ? "הנכס עודכן" : "הנכס נוסף בהצלחה");
     setSaving(false);
-    if (ok) { onOpenChange(false); if (!isEdit) w.ui.celebrate(false); }
+    if (ok) { onOpenChange(false); if (!isEdit) setTimeout(() => w.ui.celebrate(false), 280); }
   };
 
   return (

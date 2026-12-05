@@ -37,6 +37,8 @@ export interface WealthState {
     deleteSnapshot: (id: string) => Promise<boolean>;
     applyTx: (tx: Transaction, holdings: Holding[], cash: CashBalance[]) => Promise<boolean>;
     saveSettings: (s: Settings) => Promise<boolean>;
+    /** New/edited account plus its opening value, applied to the screen in ONE update (no empty-card flash). */
+    saveAccount: (a: HouseholdData["accounts"][number], initial: ValuationSnapshot | null, msg?: string) => Promise<boolean>;
     reload: () => Promise<void>;
     reloadMarket: () => Promise<void>;
     restore: (d: HouseholdData) => Promise<boolean>;
@@ -108,6 +110,8 @@ export function WealthProvider({ repo, initial, initialMarket, children, ui }: {
       cash_balances: [...d.cash_balances.filter((c) => !cash.some((x) => x.portfolio_id === c.portfolio_id && x.currency === c.currency)), ...cash],
     }), "הפעולה נרשמה"),
     saveSettings: (s) => run(() => repo.saveSettings(s), (d) => ({ ...d, settings: s })),
+    saveAccount: (a, initial, msg) => run(async () => { await repo.upsert("accounts", [a]); if (initial) await repo.saveValuationBatch([initial], [], []); },
+      (d) => ({ ...d, accounts: replaceRows(d.accounts as never, [a] as never, "id") as never, snapshots: initial ? [...d.snapshots, initial] : d.snapshots }), msg),
     reload: async () => { setData(await repo.load()); },
     reloadMarket: async () => { setMarket(await repo.loadMarket()); },
     restore: (nd) => run(() => repo.restore(nd), () => nd, "הגיבוי שוחזר בהצלחה"),

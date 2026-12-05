@@ -12,12 +12,12 @@ export function Modal({ open, onOpenChange, title, description, children, footer
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm data-[state=open]:animate-[fadeIn_.2s_ease] data-[state=closed]:animate-[fadeOut_.15s_ease]" />
+        <D.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-[fadeIn_.2s_ease] data-[state=closed]:animate-[fadeOut_.15s_ease]" />
         <D.Content
           dir="rtl"
           className={cn(
             "fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-pop",
-            "data-[state=open]:animate-[modalIn_.28s_cubic-bezier(.2,.8,.2,1)] data-[state=closed]:animate-[modalOut_.15s_ease]",
+            "will-change-[transform,opacity] data-[state=open]:animate-[modalIn_.22s_cubic-bezier(.16,1,.3,1)] data-[state=closed]:animate-[modalOut_.14s_ease-in]",
             w,
           )}
         >
