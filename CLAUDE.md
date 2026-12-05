@@ -11,7 +11,7 @@ Supabase (Postgres + Auth + RLS), Vercel. Unit tests use Vitest; E2E uses Playwr
 - `npm run verify:sql` — runs all migrations in PGlite (with no extra grants, like a new Supabase project) and checks RLS/RPC rules
 - `node scripts/live-security-check.mjs` — the same checks against the live Supabase with two temporary users (cleans up after itself)
 - `node scripts/live-e2e.mjs [outDir] [--resume]` and `node scripts/live-auth-check.mjs` — browser checks of the live site: onboarding, password reset and partner invite. All `live-*` scripts need `NODE_USE_ENV_PROXY=1` and a Supabase access token for api.supabase.com
-- `npm run build && npm run e2e` — Playwright against the production build, in demo mode
+- `npm run build && PW_CHROMIUM=/opt/pw-browsers/chromium npm run e2e` — Playwright against the production build, in demo mode (the env var is needed in the cloud container)
 - `node scripts/shot-all.mjs <outDir> [dark|light] [width] [paths]` — screenshot pages (demo mode)
 
 In the cloud dev container Node's fetch needs `NODE_USE_ENV_PROXY=1` to reach boi.org.il.
@@ -42,6 +42,14 @@ In the cloud dev container Node's fetch needs `NODE_USE_ENV_PROXY=1` to reach bo
 7. **Demo mode is fully separate** (cookie `fw_demo=1` + localStorage). It never touches Supabase.
 8. **Permissions are enforced in the DB** (`is_household_member`) and re-checked in API routes (`requireMember`). Never rely on UI checks.
 9. No paid services, plan upgrades or unofficial scraping without explicit approval from the owner.
+
+## Automation (salary-based contributions, standing orders)
+- `src/lib/finance/automation.ts` `planAutomation()` is pure; the store runs it after load and whenever salaries, rules or pension settings change.
+- Generated rows have deterministic ids (`detUuid`), so two tabs or two partners never create duplicates.
+- Auto contributions use kind `auto`. An `actual` entry for the same month replaces them; `bookedContributions()` is what every flow calculation reads.
+- Estimated balances are snapshots with `source: "estimate"` and `update_type: "auto_deposit"`. They are only added on top of real history, and never after a real update.
+- Partially owned assets: `accounts.holding_pct` is the household's share; snapshots store the share in `value_*` and the full market value in `gross_value_original`.
+- US benchmarks on the free plan come from ETFs (SPY/QQQ/DIA/IWM) and are labelled as such.
 
 ## Supabase gotchas (learned on the live project)
 - New projects don't grant API roles access to tables created in SQL; migration 0003 grants them explicitly.

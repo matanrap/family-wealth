@@ -17,6 +17,28 @@ import { netWorthAt } from "@/lib/finance/networth";
 import { PERIOD_LABELS } from "@/lib/utils/dates";
 import { fmtDate, fmtDateTime, fmtMonth, fmtPct, fmtMoney } from "@/lib/utils/format";
 
+function greeting(d = new Date()) {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(d));
+  return h >= 5 && h < 12 ? "בוקר טוב" : h < 17 ? "צהריים טובים" : h < 21 ? "ערב טוב" : "לילה טוב";
+}
+function familyName(n: string) {
+  const t = n.trim();
+  return !t ? "משפחה יקרה" : t.startsWith("משפחת") || t.startsWith("משק") ? t : `משפחת ${t}`;
+}
+function HeroWave() {
+  return (
+    <svg aria-hidden viewBox="0 0 1200 160" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-70">
+      <defs>
+        <linearGradient id="hw1" x1="0" x2="1"><stop offset="0" stopColor="var(--gold)" stopOpacity="0" /><stop offset=".5" stopColor="var(--gold)" stopOpacity=".35" /><stop offset="1" stopColor="var(--gold)" stopOpacity="0" /></linearGradient>
+        <linearGradient id="hw2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--primary)" stopOpacity=".10" /><stop offset="1" stopColor="var(--primary)" stopOpacity="0" /></linearGradient>
+      </defs>
+      <path d="M0 110 C 180 60, 320 150, 520 100 S 860 40, 1200 90 V160 H0 Z" fill="url(#hw2)" />
+      <path d="M0 110 C 180 60, 320 150, 520 100 S 860 40, 1200 90" fill="none" stroke="url(#hw1)" strokeWidth="1.5" />
+      <path d="M0 130 C 220 95, 380 160, 600 122 S 940 80, 1200 116" fill="none" stroke="url(#hw1)" strokeOpacity=".5" strokeWidth="1" />
+    </svg>
+  );
+}
+
 export default function OverviewPage() {
   const w = useWealth();
   const t = useChartTheme();
@@ -76,17 +98,22 @@ export default function OverviewPage() {
     <div className="space-y-5">
       {/* ---------------- HERO ---------------- */}
       <section className="card relative overflow-hidden p-6 sm:p-8">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_260px_at_85%_0%,rgba(59,130,246,0.22),transparent_70%),radial-gradient(500px_220px_at_10%_100%,rgba(16,185,129,0.12),transparent_70%)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_260px_at_85%_0%,color-mix(in_srgb,var(--gold)_16%,transparent),transparent_70%),radial-gradient(500px_220px_at_10%_100%,rgba(59,130,246,0.12),transparent_70%)]" />
+        <HeroWave />
         <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-fg-3">
-              <span>שווי נקי · {viewLabel(live, view)}</span>
+            <h1 className="text-xl font-semibold sm:text-2xl">{greeting()}, {familyName(live.household.name)} <span aria-hidden>👋</span></h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-fg-3">
+              <span>הנה התמונה הפיננסית שלכם · {viewLabel(live, view)}</span>
               <span className="h-1 w-1 rounded-full bg-fg-3" />
               <span className="num">{fmtDate(today)}</span>
               {w.mode === "demo" && <Badge tone="gold">נתוני הדגמה</Badge>}
             </div>
-            <div className="mt-3 text-[44px] font-extrabold leading-none tracking-tight sm:text-[56px]">
-              <Money value={nw.netWorth} className="bg-gradient-to-l from-white to-slate-300 bg-clip-text text-transparent [html:not(.dark)_&]:from-slate-900 [html:not(.dark)_&]:to-slate-700" />
+            <div className="relative mt-5 inline-block rounded-2xl border border-gold/40 bg-gradient-to-l from-gold/12 via-gold/5 to-transparent px-5 py-4 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold)_12%,transparent),0_18px_50px_-24px_color-mix(in_srgb,var(--gold)_55%,transparent)]">
+              <div className="text-xs font-medium text-gold">שווי נקי</div>
+              <div className="mt-1 text-[40px] font-extrabold leading-none tracking-tight sm:text-[52px]">
+                <Money value={nw.netWorth} className="bg-gradient-to-l from-gold-2 via-fg to-fg bg-clip-text text-transparent" />
+              </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Delta value={periodChange} pct={periodPct} size="md" />

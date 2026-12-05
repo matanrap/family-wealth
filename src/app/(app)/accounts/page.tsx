@@ -2,7 +2,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Wallet, Search, LayoutGrid, List, Plus, ArrowUpDown } from "lucide-react";
+import { Wallet, Search, LayoutGrid, List, Plus, ArrowUpDown, LayoutDashboard } from "lucide-react";
+import { AccountsMap } from "@/components/features/accounts-map";
 import { useWealth } from "@/components/providers/store";
 import { Card, PageHeader, Segmented, Input, Select, Button, Table, Badge, EmptyState } from "@/components/ui/primitives";
 import { Money, Delta, DataTag, Sparkline } from "@/components/ui/money";
@@ -23,7 +24,7 @@ export default function AccountsPage() {
   const [q, setQ] = React.useState("");
   const [group, setGroup] = React.useState<string>("all");
   const [status, setStatus] = React.useState<"active" | "closed" | "all">("active");
-  const [layout, setLayout] = React.useState<"cards" | "table">("cards");
+  const [layout, setLayout] = React.useState<"cards" | "table" | "map">("cards");
   const [sort, setSort] = React.useState<SortKey>("value");
 
   const prev = React.useMemo(() => netWorthAt(live, index, w.range.from, view), [live, index, w.range.from, view]);
@@ -70,12 +71,14 @@ export default function AccountsPage() {
         <Select aria-label="מיון" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="w-auto">
           <option value="value">מיון: שווי</option><option value="change">מיון: שינוי</option><option value="updated">מיון: עדכון אחרון</option><option value="name">מיון: שם</option>
         </Select>
-        <Segmented size="sm" value={layout} onChange={setLayout} options={[{ value: "cards", label: <LayoutGrid className="h-4 w-4" aria-label="כרטיסים" /> }, { value: "table", label: <List className="h-4 w-4" aria-label="טבלה" /> }]} />
+        <Segmented size="sm" value={layout} onChange={setLayout} options={[{ value: "cards", label: <><LayoutGrid className="h-4 w-4" aria-hidden /><span className="sr-only">כרטיסים</span></> }, { value: "table", label: <><List className="h-4 w-4" aria-hidden /><span className="sr-only">טבלה</span></> }, { value: "map", label: <><LayoutDashboard className="h-4 w-4" aria-hidden /><span className="sr-only">מפת נכסים</span></> }]} />
       </Card>
 
       {!rows.length && <Card><EmptyState icon={<Wallet className="h-6 w-6" />} title="לא נמצאו חשבונות" body="נסו לשנות את הסינון או הוסיפו נכס חדש." /></Card>}
 
-      {layout === "cards" ? (
+      {layout === "map" ? (
+        rows.length > 0 && <AccountsMap rows={rows} history={history} />
+      ) : layout === "cards" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {rows.map(({ l, change }, i) => {
             const a = l.account;

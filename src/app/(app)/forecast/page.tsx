@@ -24,12 +24,33 @@ const SIMS: { value: Sim; label: string; icon: React.ReactNode }[] = [
   { value: "fire", label: "עצמאות כלכלית", icon: <Flame className="h-4 w-4" /> },
 ];
 
-function Num({ label, value, onChange, suffix, step }: { label: string; value: number; onChange: (v: number) => void; suffix?: string; step?: number }) {
+function Num({ label, value, onChange, suffix, step, range }: { label: string; value: number; onChange: (v: number) => void; suffix?: string; step?: number; range?: [number, number] }) {
   return (
     <Field label={label}>
       <div className="relative"><Input inputMode="decimal" data-step={step} dir="ltr" className="num pl-10" value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(parseAmount(e.target.value) ?? 0)} />{suffix && <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">{suffix}</span>}</div>
+      {range && (
+        <input type="range" dir="ltr" min={range[0]} max={range[1]} step={step ?? 1} value={Math.min(range[1], Math.max(range[0], Number.isFinite(value) ? value : range[0]))}
+          onChange={(e) => onChange(Number(e.target.value))} aria-label={label} className="fw-range mt-2 w-full" style={{ ["--fill" as string]: `${((Math.min(range[1], Math.max(range[0], value)) - range[0]) / (range[1] - range[0])) * 100}%` }} />
+      )}
     </Field>
   );
+}
+
+/** Pins on the forecast line where round amounts and the household's own goals are crossed. */
+function milestonePoints(years: string[], data: number[], goals: { name: string; amount: number }[]) {
+  const marks: { amount: number; label: string; goal: boolean }[] = [
+    ...[1e6, 2e6, 3e6, 5e6, 10e6, 20e6].map((a) => ({ amount: a, label: `₪${a / 1e6}M`, goal: false })),
+    ...goals.map((g) => ({ amount: g.amount, label: g.name, goal: true })),
+  ];
+  const out: { coord: [string, number]; name: string; goal: boolean }[] = [];
+  for (const m of marks) {
+    if (data[0] >= m.amount) continue; // already there today
+    const i = data.findIndex((v) => v >= m.amount);
+    if (i < 0) continue;
+    if (!m.goal && out.some((o) => o.coord[0] === years[i])) continue;
+    out.push({ coord: [years[i], data[i]], name: m.label, goal: m.goal });
+  }
+  return out.slice(0, 7);
 }
 
 export default function ForecastPage() {
@@ -60,6 +81,24 @@ export default function ForecastPage() {
     { name: "צמיחה", color: "#10B981", data: res.yearly.map((x, i) => x.growth / defl(i)), area: true, stack: "s" },
   ], { legend: true, labelFmt: (d) => d });
   const scenOpt = lineOption(t, years, all.map(({ k, r }) => ({ name: SCENARIO_PRESETS[k].label, color: k === "conservative" ? "#F59E0B" : k === "base" ? "#3B82F6" : "#10B981", data: r.yearly.map((x) => (real ? x.real : x.balance)), width: k === preset ? 3.2 : 1.8, dashed: k !== preset })), { legend: true, labelFmt: (d) => d });
+  {
+    // milestone pins on the selected scenario
+    const idx = all.findIndex((a) => a.k === preset);
+    const data = all[idx].r.yearly.map((x) => (real ? x.real : x.balance));
+    const goals = live.goals.filter((g) => g.status === "active" && g.kind !== "reserved").map((g) => ({ name: g.name, amount: g.target_amount }));
+    if (p.target_amount) goals.push({ name: "היעד שלי", amount: p.target_amount });
+    const pins = milestonePoints(years, data, goals);
+    const series = (scenOpt as { series: Record<string, unknown>[] }).series;
+    series[idx] = {
+      ...series[idx],
+      markPoint: {
+        symbol: "pin", symbolSize: 38, silent: false,
+        label: { color: "#0b1120", fontSize: 9, fontWeight: 700, formatter: (q: { name: string }) => (q.name.startsWith("₪") ? q.name.replace("₪", "") : "★") },
+        data: pins.map((pin) => ({ coord: pin.coord, name: pin.name, value: pin.name, itemStyle: { color: pin.goal ? "#e3b55c" : "#93c5fd" } })),
+        tooltip: { formatter: (q: { name: string; data: { coord: [string, number] } }) => `${q.name}<br/>${q.data.coord[0]} · ${fmtMoney(q.data.coord[1], { compact: true })}` },
+      },
+    };
+  }
 
   const saveScenario = () => w.actions.upsert("scenarios", [{ id: uid(), household_id: live.household.id, name: `${SCENARIO_PRESETS[preset].label} · ${p.years} שנים`, params: p }], "התרחיש נשמר");
 
@@ -73,16 +112,16 @@ export default function ForecastPage() {
           <Segmented value={preset} onChange={applyPreset} className="mb-4 w-full" options={(Object.keys(SCENARIO_PRESETS) as (keyof typeof SCENARIO_PRESETS)[]).map((k) => ({ value: k, label: SCENARIO_PRESETS[k].label }))} />
           <div className="grid grid-cols-2 gap-3">
             <Num label="הון התחלתי" value={p.initial} onChange={(v) => set({ initial: v })} suffix="₪" />
-            <Num label="חיסכון חודשי" value={p.monthly_deposit} onChange={(v) => set({ monthly_deposit: v })} suffix="₪" />
+            <Num label="חיסכון חודשי" value={p.monthly_deposit} onChange={(v) => set({ monthly_deposit: v })} suffix="₪" range={[0, 50000]} />
             <Num label="הפרשות עובד/חודש" value={p.employee_monthly} onChange={(v) => set({ employee_monthly: v })} suffix="₪" />
             <Num label="הפרשות מעסיק/חודש" value={p.employer_monthly} onChange={(v) => set({ employer_monthly: v })} suffix="₪" />
-            <Num label="תשואה שנתית" value={p.return_pct} onChange={(v) => set({ return_pct: v })} suffix="%" step={0.1} />
-            <Num label="דמי ניהול" value={p.fee_pct} onChange={(v) => set({ fee_pct: v })} suffix="%" step={0.05} />
-            <Num label="אינפלציה" value={p.inflation_pct} onChange={(v) => set({ inflation_pct: v })} suffix="%" step={0.1} />
+            <Num label="תשואה שנתית" value={p.return_pct} onChange={(v) => set({ return_pct: v })} suffix="%" step={0.1} range={[0, 12]} />
+            <Num label="דמי ניהול" value={p.fee_pct} onChange={(v) => set({ fee_pct: v })} suffix="%" step={0.05} range={[0, 2]} />
+            <Num label="אינפלציה" value={p.inflation_pct} onChange={(v) => set({ inflation_pct: v })} suffix="%" step={0.1} range={[0, 6]} />
             <Num label="מס על רווח" value={p.tax_pct} onChange={(v) => set({ tax_pct: v })} suffix="%" />
             <Num label="גידול בחיסכון/שנה" value={p.savings_growth_pct} onChange={(v) => set({ savings_growth_pct: v })} suffix="%" step={0.5} />
             <Num label="גידול בשכר/שנה" value={p.salary_growth_pct} onChange={(v) => set({ salary_growth_pct: v })} suffix="%" step={0.5} />
-            <Num label="שנים" value={p.years} onChange={(v) => set({ years: Math.max(1, Math.min(60, v)) })} />
+            <Num label="שנים" value={p.years} onChange={(v) => set({ years: Math.max(1, Math.min(60, v)) })} range={[1, 40]} />
             <Num label="יעד" value={p.target_amount ?? 0} onChange={(v) => set({ target_amount: v || null })} suffix="₪" />
           </div>
           <Button variant="ghost" size="sm" className="mt-3" onClick={() => { setP(base); setPreset("base"); }}>איפוס לנתונים שלי</Button>

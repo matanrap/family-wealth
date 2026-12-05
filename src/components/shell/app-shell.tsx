@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bell, Plus, RefreshCcw, Sun, Moon, Menu, X, LogOut, FlaskConical, ChevronDown, CalendarDays, Users, User } from "lucide-react";
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { NAV, MOBILE_NAV } from "./nav";
-import { Logo } from "./logo";
+import { Logo, MountainArt } from "./logo";
 import { MarketTicker } from "./ticker";
 import { useWealth, type WealthState } from "@/components/providers/store";
 import { useTheme, useMotion } from "@/components/providers/motion";
@@ -56,15 +56,15 @@ export function AppShell({ children, uiRef }: { children: React.ReactNode; uiRef
     <div className="min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:right-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white">דלג לתוכן</a>
       {/* Sidebar (desktop) */}
-      <aside className="fixed inset-y-0 right-0 z-30 hidden w-[264px] flex-col border-l border-line glass lg:flex no-print">
+      <aside className="fixed inset-y-0 right-0 z-30 hidden w-[264px] flex-col overflow-hidden border-l border-line bg-surface lg:flex no-print">
         <Link href="/" className="flex items-center gap-3 px-6 pb-6 pt-7">
           <Logo size={38} />
           <div>
-            <div className="text-[15px] font-bold tracking-[0.18em] text-fg">FAMILY WEALTH</div>
+            <div className="bg-gradient-to-l from-gold-2 to-gold bg-clip-text text-[15px] font-bold tracking-[0.18em] text-transparent">FAMILY WEALTH</div>
             <div className="text-[11px] text-fg-3">ניהול ההון המשפחתי</div>
           </div>
         </Link>
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 scrollbar-thin" aria-label="ניווט ראשי">
+        <nav className="relative z-10 flex-1 space-y-6 overflow-y-auto px-3 pb-24 scrollbar-thin" aria-label="ניווט ראשי">
           {(["main", "plan", "system"] as const).map((g) => (
             <div key={g}>
               <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-fg-3">{g === "main" ? "הון ונכסים" : g === "plan" ? "תכנון ואנליטיקה" : "מערכת"}</div>
@@ -74,9 +74,9 @@ export function AppShell({ children, uiRef }: { children: React.ReactNode; uiRef
                   return (
                     <li key={n.href}>
                       <Link href={n.href} aria-current={active ? "page" : undefined}
-                        className={cn("group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-200", active ? "bg-primary-soft font-semibold text-fg" : "text-fg-2 hover:bg-surface-2 hover:text-fg")}>
-                        {active && <motion.span layoutId="nav-active" className="absolute inset-y-1.5 right-0 w-1 rounded-full bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-                        <n.icon className={cn("h-[18px] w-[18px] transition-colors", active ? "text-primary" : "text-fg-3 group-hover:text-fg-2")} />
+                        className={cn("group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-200", active ? "bg-gradient-to-l from-gold/15 to-transparent font-semibold text-fg" : "text-fg-2 hover:bg-surface-2 hover:text-fg")}>
+                        {active && <motion.span layoutId="nav-active" className="absolute inset-y-1.5 right-0 w-1 rounded-full bg-gold" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+                        <n.icon className={cn("h-[18px] w-[18px] transition-colors", active ? "text-gold" : "text-fg-3 group-hover:text-fg-2")} />
                         {n.label}
                       </Link>
                     </li>
@@ -86,7 +86,8 @@ export function AppShell({ children, uiRef }: { children: React.ReactNode; uiRef
             </div>
           ))}
         </nav>
-        <div className="m-3 rounded-2xl border border-line bg-surface-2/60 p-3">
+        <MountainArt className="pointer-events-none absolute inset-x-0 bottom-0 h-36 w-full" />
+        <div className="relative m-3 rounded-2xl border border-line bg-surface-2/80 p-3">
           {w.mode === "demo" ? (
             <button onClick={exitDemo} className="flex w-full items-center gap-2 text-sm text-gold"><FlaskConical className="h-4 w-4" /> יציאה ממצב הדגמה</button>
           ) : (

@@ -26,6 +26,24 @@ function Ring({ value, color, size = 108 }: { value: number; color: string; size
   );
 }
 
+/** Decorative scene per goal: a path climbing hills toward a flag; the flag lights up as progress grows. */
+function GoalArt({ color, reached }: { color: string; reached: number }) {
+  const r = Math.max(0, Math.min(1, reached));
+  return (
+    <svg aria-hidden viewBox="0 0 220 120" className="pointer-events-none absolute -left-4 -top-2 h-28 w-52 opacity-60">
+      <defs>
+        <radialGradient id={`ga-${color.slice(1)}`} cx="30%" cy="20%" r="80%"><stop offset="0" stopColor={color} stopOpacity=".35" /><stop offset="1" stopColor={color} stopOpacity="0" /></radialGradient>
+      </defs>
+      <rect width="220" height="120" fill={`url(#ga-${color.slice(1)})`} />
+      <path d="M0 110 L40 70 L70 90 L110 40 L150 80 L180 60 L220 95 V120 H0 Z" fill={color} fillOpacity=".12" />
+      <path d="M0 118 C 50 100, 80 112, 120 92 S 190 70, 220 84 V120 H0 Z" fill={color} fillOpacity=".18" />
+      <path d="M20 112 C 60 100, 80 96, 110 78 S 140 52, 110 40" fill="none" stroke={color} strokeOpacity=".5" strokeWidth="1.5" strokeDasharray="3 4" />
+      <line x1="110" y1="40" x2="110" y2="18" stroke={color} strokeWidth="1.5" />
+      <path d="M110 18 L128 23 L110 28 Z" fill={color} fillOpacity={0.25 + r * 0.75} />
+    </svg>
+  );
+}
+
 export default function GoalsPage() {
   const w = useWealth();
   const { live, kpis, today } = w;
@@ -58,7 +76,7 @@ export default function GoalsPage() {
           const allocs = live.goal_allocations.filter((a) => a.goal_id === g.id);
           return (
             <motion.div key={g.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className={cn("card relative overflow-hidden p-5", g.status === "achieved" && "ring-1 ring-gain/40")}>
-              <div aria-hidden className="pointer-events-none absolute -left-12 -top-12 h-40 w-40 rounded-full opacity-15 blur-3xl" style={{ background: g.color }} />
+              <GoalArt color={g.color} reached={p.progress} />
               <div className="relative flex items-start gap-4">
                 <div className="relative shrink-0">
                   <Ring value={p.progress} color={g.color} />

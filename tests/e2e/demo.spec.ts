@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const PAGES = ["/", "/net-worth", "/accounts", "/accounts/demo-bank-shared", "/investments", "/investments/demo-ibkr", "/pension", "/liabilities", "/savings", "/goals", "/forecast", "/reports", "/market", "/settings", "/settings?tab=backup", "/settings?tab=data"];
+const PAGES = ["/", "/net-worth", "/accounts", "/accounts/demo-bank-shared", "/investments", "/investments/demo-ibkr", "/pension", "/liabilities", "/savings", "/goals", "/forecast", "/reports", "/market", "/settings", "/settings?tab=backup", "/settings?tab=data", "/settings?tab=salary"];
 
 async function enterDemo(page: Page) {
   await page.context().addCookies([{ name: "fw_demo", value: "1", url: test.info().project.use.baseURL ?? "http://localhost:3100" }]);
@@ -90,4 +90,38 @@ test("backup download produces valid JSON", async ({ page, isMobile }) => {
   const json = JSON.parse(fs.readFileSync(path!, "utf8"));
   expect(json.app).toBe("family-wealth");
   expect(json.data.accounts.length).toBeGreaterThan(5);
+});
+
+test("decimal input keeps a trailing point and salary drives the pension preview", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/settings?tab=salary");
+  await page.evaluate(() => localStorage.removeItem("fw_demo_data_v2"));
+  await page.reload();
+  await expect(page.getByText("שכר חודשי")).toBeVisible();
+  await page.getByRole("button", { name: "עדכון שכר" }).first().click();
+  const salary = page.getByLabel("שכר ברוטו");
+  await salary.fill("");
+  await salary.pressSequentially("30000.");
+  await expect(salary).toHaveValue("30000.");
+  await salary.pressSequentially("5");
+  await expect(salary).toHaveValue("30000.5");
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.getByText("₪30,001").or(page.getByText("₪30,000.5")).first()).toBeVisible();
+});
+
+test("overview shows the US benchmarks and the asset map opens a detail panel", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/");
+  for (const k of ["SPY", "QQQ", "DIA", "IWM"]) await expect(page.getByTestId(`mkt-${k}`)).toBeVisible();
+  await expect(page.getByTestId("mkt-IWM")).toContainText("Russell 2000");
+  await page.goto("/accounts");
+  await page.getByRole("tab", { name: "מפת נכסים" }).click();
+  await page.getByRole("img", { name: "מפת נכסים לפי שווי" }).waitFor();
+  await page.waitForTimeout(800);
+  const box = (await page.getByRole("img", { name: "מפת נכסים לפי שווי" }).boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.75, box.y + box.height * 0.5);
+  await expect(page.getByLabel("פרטי חשבון")).toBeVisible();
+  await expect(page.getByRole("button", { name: "לחשבון" })).toBeVisible();
 });

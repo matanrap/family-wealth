@@ -21,7 +21,8 @@
   --primary-soft: rgba(37, 99, 235, 0.1);
   --gain: #059669;
   --loss: #e11d48;
-  --gold: #d97706;
+  --gold: #b7791f;
+  --gold-2: #d6a84a;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
   --shadow-lg: 0 24px 60px -24px rgba(15, 23, 42, 0.25);
   --chart-grid: rgba(15, 23, 42, 0.06);
@@ -45,7 +46,8 @@
   --primary-soft: rgba(59, 130, 246, 0.14);
   --gain: #10b981;
   --loss: #f43f5e;
-  --gold: #f59e0b;
+  --gold: #e3b55c;
+  --gold-2: #f3d18a;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
   --chart-grid: rgba(148, 163, 184, 0.08);
@@ -68,6 +70,7 @@
   --color-gain: var(--gain);
   --color-loss: var(--loss);
   --color-gold: var(--gold);
+  --color-gold-2: var(--gold-2);
   --font-sans: "Heebo Variable", "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
@@ -170,3 +173,9 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 @keyframes splash-out { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 @keyframes glow { 0%, 100% { opacity: 0.55; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.06); } }
 .rise { animation: rise 0.5s cubic-bezier(.2,.8,.2,1) both; }
+
+/* range slider (forecast assumptions) */
+.fw-range { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--gold) var(--fill, 50%), var(--surface-3) var(--fill, 50%)); outline: none; }
+.fw-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 999px; background: var(--gold-2); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--gold); cursor: pointer; transition: transform .15s; }
+.fw-range::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.fw-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 999px; background: var(--gold-2); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--gold); cursor: pointer; }
