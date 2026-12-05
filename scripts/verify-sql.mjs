@@ -10,12 +10,13 @@ await db.exec(`
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create role authenticated nologin;
   create role anon nologin;
+  create role service_role nologin;
 `);
 for (const f of fs.readdirSync("supabase/migrations").sort()) {
   await db.exec(fs.readFileSync(`supabase/migrations/${f}`, "utf8"));
   console.log("applied", f);
 }
-await db.exec(`grant usage on schema public to authenticated; grant all on all tables in schema public to authenticated; grant all on all sequences in schema public to authenticated;`);
+// No extra grants here: like a new Supabase project, roles get only what the migrations grant.
 const A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
 await db.exec(`insert into auth.users values ('${A}','a@x.com'),('${B}','b@x.com');`);
 const as = async (uid, sql, params) => {

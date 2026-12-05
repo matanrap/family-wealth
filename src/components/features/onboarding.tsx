@@ -3,7 +3,7 @@ import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import type { Account, AccountCategory, Liability, ValuationSnapshot, LiabilityBalance } from "@/lib/domain/types";
+import type { Account, AccountCategory, HouseholdData, Liability, ValuationSnapshot, LiabilityBalance } from "@/lib/domain/types";
 import { CATEGORY_META } from "@/lib/domain/meta";
 import type { CloudRepository } from "@/lib/data/cloud-repo";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -19,11 +19,11 @@ interface LiabDraft { id: string; name: string; balance: string; owner: string }
 const STEPS = ["ברוכים הבאים", "בני משק הבית", "מטבע בסיס", "חשבונות בנק", "תיקי השקעות", "פנסיה והשתלמות", "נכסים והתחייבויות", "תמונת מצב ראשונית"];
 
 /** First-run setup for a new household. Every step can be skipped; nothing is invented. */
-export function Onboarding({ repo, onDone }: { repo: CloudRepository; onDone: () => void }) {
+export function Onboarding({ repo, onDone, existing }: { repo: CloudRepository; onDone: () => void; existing?: HouseholdData }) {
   const [step, setStep] = React.useState(0);
   const [dir, setDir] = React.useState(1);
-  const [household, setHousehold] = React.useState("משפחת ");
-  const [owners, setOwners] = React.useState(["מתן", "לירון"]);
+  const [household, setHousehold] = React.useState(existing?.household.name ?? "משפחת ");
+  const [owners, setOwners] = React.useState(existing?.owners.length ? [...existing.owners].sort((a, b) => a.sort_order - b.sort_order).map((o) => o.display_name) : ["מתן", "לירון"]);
   const [items, setItems] = React.useState<Draft[]>([]);
   const [liabs, setLiabs] = React.useState<LiabDraft[]>([]);
   const [saving, setSaving] = React.useState(false);
@@ -37,29 +37,47 @@ export function Onboarding({ repo, onDone }: { repo: CloudRepository; onDone: ()
     setSaving(true);
     try {
       const sb = supabaseBrowser();
-      const { data: hid, error } = await sb.rpc("bootstrap_household", { p_name: household.trim() || "משק הבית", p_owners: owners.filter(Boolean).map((n, i) => ({ display_name: n, color: i === 0 ? "#3B82F6" : "#EC4899" })) });
-      if (error) throw new Error(error.message);
-      repo.householdId = hid as string;
+      const ownerInput = owners.filter(Boolean).map((n, i) => ({ display_name: n.trim(), color: i === 0 ? "#3B82F6" : "#EC4899" }));
+      let hid: string;
+      if (existing) {
+        // Resume: the household was already created by an earlier attempt. Update it, don't create another.
+        hid = existing.household.id;
+        const { error: e1 } = await sb.from("households").update({ name: household.trim() || "משק הבית" }).eq("id", hid);
+        if (e1) throw new Error(e1.message);
+        const current = [...existing.owners].sort((a, b) => a.sort_order - b.sort_order);
+        for (let i = 0; i < ownerInput.length; i++) {
+          const r = current[i]
+            ? await sb.from("owners").update({ display_name: ownerInput[i].display_name }).eq("id", current[i].id)
+            : await sb.from("owners").insert({ household_id: hid, display_name: ownerInput[i].display_name, color: ownerInput[i].color, sort_order: i });
+          if (r.error) throw new Error(r.error.message);
+        }
+      } else {
+        const { data, error } = await sb.rpc("bootstrap_household", { p_name: household.trim() || "משק הבית", p_owners: ownerInput });
+        if (error) throw new Error(error.message);
+        hid = data as string;
+      }
+      repo.householdId = hid;
       const { data: ownerRows } = await sb.from("owners").select("id, sort_order").eq("household_id", hid).order("sort_order");
       const ids = ((ownerRows ?? []) as { id: string }[]).map((o) => o.id);
       const own = (o: string) => (o === "shared" ? ids.map((id: string) => ({ owner_id: id, pct: Math.round((100 / ids.length) * 100) / 100 })) : [{ owner_id: ids[Number(o)] ?? ids[0], pct: 100 }]);
       const valid = items.filter((i) => i.name.trim());
       const accounts: Account[] = valid.map((i, k) => ({
-        id: i.id, household_id: hid as string, name: i.name.trim(), category: i.category, subtype: null, institution: i.institution || null, currency: "ILS", ownership: own(i.owner),
+        id: i.id, household_id: hid, name: i.name.trim(), category: i.category, subtype: null, institution: i.institution || null, currency: "ILS", ownership: own(i.owner),
         liquidity: CATEGORY_META[i.category].defaultLiquidity, liquidity_date: null, opened_at: null, closed_at: null, status: "active", include_in_net_worth: true,
         include_in_liquid: !["pension", "study_fund", "real_estate", "vehicle"].includes(i.category), include_in_home_equity: false, planned_monthly_deposit: null,
         includes_severance: i.category === "pension", portfolio_mode: i.category === "portfolio" ? "simple" : null, cash_target_pct: null, color: null, icon: null, notes: null, sort_order: k, created_at: new Date().toISOString(),
       }));
       await repo.upsert("accounts", accounts);
       const snaps: ValuationSnapshot[] = valid.filter((i) => parseAmount(i.value) !== null).map((i) => ({
-        id: uid(), household_id: hid as string, account_id: i.id, valuation_date: today, entered_at: new Date().toISOString(), currency: "ILS", value_original: parseAmount(i.value)!, fx_rate: 1, fx_source: "base",
+        id: uid(), household_id: hid, account_id: i.id, valuation_date: today, entered_at: new Date().toISOString(), currency: "ILS", value_original: parseAmount(i.value)!, fx_rate: 1, fx_source: "base",
         value_ils: parseAmount(i.value)!, cash_ils: null, invested_ils: null, liabilities_ils: null, cash_breakdown: null, source: "manual", update_type: "initial", supersedes_id: null, notes: "תמונת מצב ראשונית",
       }));
       const vl = liabs.filter((l) => l.name.trim());
-      const liabilities: Liability[] = vl.map((l) => ({ id: l.id, household_id: hid as string, name: l.name, type: "bank_loan", lender: null, ownership: own(l.owner), currency: "ILS", original_amount: parseAmount(l.balance) ?? 0, start_date: null, end_date: null, rate_type: "fixed", fixed_rate: null, prime_spread: null, indexation: "none", amortization: "spitzer", monthly_payment: null, status: "active", include_in_net_worth: true, notes: null, created_at: new Date().toISOString() }));
+      const liabilities: Liability[] = vl.map((l) => ({ id: l.id, household_id: hid, name: l.name, type: "bank_loan", lender: null, ownership: own(l.owner), currency: "ILS", original_amount: parseAmount(l.balance) ?? 0, start_date: null, end_date: null, rate_type: "fixed", fixed_rate: null, prime_spread: null, indexation: "none", amortization: "spitzer", monthly_payment: null, status: "active", include_in_net_worth: true, notes: null, created_at: new Date().toISOString() }));
       await repo.upsert("liabilities", liabilities);
-      const lbs: LiabilityBalance[] = vl.filter((l) => parseAmount(l.balance) !== null).map((l) => ({ id: uid(), household_id: hid as string, liability_id: l.id, balance_date: today, entered_at: new Date().toISOString(), balance: parseAmount(l.balance)!, fx_rate: 1, balance_ils: parseAmount(l.balance)!, source: "manual", supersedes_id: null, notes: "יתרה התחלתית" }));
+      const lbs: LiabilityBalance[] = vl.filter((l) => parseAmount(l.balance) !== null).map((l) => ({ id: uid(), household_id: hid, liability_id: l.id, balance_date: today, entered_at: new Date().toISOString(), balance: parseAmount(l.balance)!, fx_rate: 1, balance_ils: parseAmount(l.balance)!, source: "manual", supersedes_id: null, notes: "יתרה התחלתית" }));
       await repo.saveValuationBatch(snaps, [], lbs);
+      try { localStorage.setItem(`fw_onboarded_${hid}`, "1"); } catch { /* private mode */ }
       toast.success("משק הבית הוקם בהצלחה");
       onDone();
     } catch (e) {

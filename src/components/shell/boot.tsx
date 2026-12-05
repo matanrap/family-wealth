@@ -15,7 +15,7 @@ export function isDemoCookie() {
   return typeof document !== "undefined" && document.cookie.split("; ").includes("fw_demo=1");
 }
 
-type BootState = { phase: "loading" } | { phase: "ready"; repo: Repository; data: HouseholdData; market: MarketSnapshot } | { phase: "onboarding"; repo: CloudRepository } | { phase: "error"; message: string };
+type BootState = { phase: "loading" } | { phase: "ready"; repo: Repository; data: HouseholdData; market: MarketSnapshot } | { phase: "onboarding"; repo: CloudRepository; existing?: HouseholdData } | { phase: "error"; message: string };
 
 /** Picks the repository (demo vs cloud), loads everything once, shows the splash meanwhile. */
 export function Boot({ children }: { children: React.ReactNode }) {
@@ -39,6 +39,9 @@ export function Boot({ children }: { children: React.ReactNode }) {
       const hid = await repo.householdOrNull();
       if (!hid) { setState({ phase: "onboarding", repo }); return; }
       const [data, market] = await Promise.all([repo.load(), repo.loadMarket()]);
+      // Household exists but setup never finished (e.g. it failed half-way): resume the wizard.
+      const finished = typeof localStorage !== "undefined" && localStorage.getItem(`fw_onboarded_${hid}`) === "1";
+      if (!finished && data.accounts.length === 0 && data.liabilities.length === 0) { setState({ phase: "onboarding", repo, existing: data }); return; }
       setState({ phase: "ready", repo, data, market });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -50,7 +53,7 @@ export function Boot({ children }: { children: React.ReactNode }) {
   React.useEffect(() => { start(); const t = setTimeout(() => setMinDone(true), 900); return () => clearTimeout(t); }, [start]);
 
   if (state.phase === "error") return <Splash error={state.message} onRetry={() => { setState({ phase: "loading" }); start(); }} />;
-  if (state.phase === "onboarding") return <Onboarding repo={state.repo} onDone={() => { setState({ phase: "loading" }); start(); }} />;
+  if (state.phase === "onboarding") return <Onboarding repo={state.repo} existing={state.existing} onDone={() => { setState({ phase: "loading" }); start(); }} />;
   if (state.phase === "loading" || !minDone) return <Splash />;
   return (
     <WealthProvider repo={state.repo} initial={state.data} initialMarket={state.market} ui={uiRef.current}>

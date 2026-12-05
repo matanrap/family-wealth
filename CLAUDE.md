@@ -8,7 +8,8 @@ Supabase (Postgres + Auth + RLS), Vercel. Unit tests use Vitest; E2E uses Playwr
 - `npm run dev` — local dev server (demo mode works without any keys)
 - `npm run typecheck` — `tsc --noEmit`
 - `npm test` — Vitest unit tests (financial engine, market layer)
-- `npm run verify:sql` — runs both migrations in PGlite and checks the RLS/RPC security rules
+- `npm run verify:sql` — runs all migrations in PGlite (with no extra grants, like a new Supabase project) and checks RLS/RPC rules
+- `node scripts/live-security-check.mjs` — the same checks against the live Supabase with two temporary users (cleans up after itself)
 - `npm run build && npm run e2e` — Playwright against the production build, in demo mode
 - `node scripts/shot-all.mjs <outDir> [dark|light] [width] [paths]` — screenshot pages (demo mode)
 
