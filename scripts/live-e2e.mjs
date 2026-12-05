@@ -3,11 +3,20 @@
 import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
-const SITE = "https://family-wealth-nine.vercel.app", R = "oinhypehfgvppruhqcya", URL_ = `https://${R}.supabase.co`, out = process.argv[2] ?? ".";
+const RESUME = process.argv.includes("--resume");
+const SITE = "https://family-wealth-nine.vercel.app", R = "oinhypehfgvppruhqcya", URL_ = `https://${R}.supabase.co`, out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? ".";
 const keys = await (await fetch(`https://api.supabase.com/v1/projects/${R}/api-keys?reveal=true`, { headers: { Authorization: "Bearer proxy-injected" } })).json();
 const admin = createClient(URL_, keys.find((k) => k.name === "service_role").api_key, { auth: { persistSession: false } });
 const email = `fw-e2e-${crypto.randomBytes(4).toString("hex")}@example.com`, password = crypto.randomBytes(18).toString("base64url");
 const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error;
+if (RESUME) {
+  // Recreate a half-finished setup: household created, nothing else saved.
+  const c = createClient(URL_, keys.find((k) => k.name === "anon").api_key, { auth: { persistSession: false } });
+  await c.auth.signInWithPassword({ email, password });
+  const { error: be } = await c.rpc("bootstrap_household", { p_name: "משפחת בדיקה", p_owners: [{ display_name: "מתן" }, { display_name: "לירון" }] });
+  if (be) throw be;
+  console.log("setup: household pre-created (resume scenario)");
+}
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined });
 const errors = []; let fails = 0; const check = (c, m) => { console.log((c ? "ok:   " : "FAIL: ") + m); if (!c) fails++; };
 try {
@@ -20,6 +29,7 @@ try {
   await page.locator('button[type="submit"]').click();
   await page.getByText("ברוכים הבאים").first().waitFor({ timeout: 30000 });
   check(true, "login → onboarding wizard");
+  if (RESUME) { await page.getByRole("button", { name: "המשך" }).click(); check((await page.getByLabel("שם משק הבית").inputValue()) === "משפחת בדיקה", "wizard resumes with the existing household name"); await page.getByRole("button", { name: "הקודם" }).click(); }
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "המשך" }).click();
   await page.getByRole("button", { name: "עו״ש ובנקאות" }).click();
   await page.getByPlaceholder("שם").first().fill("עו״ש בדיקה");
@@ -42,6 +52,7 @@ try {
   const hs = await admin.from("household_members").select("household_id").eq("user_id", u.user.id);
   const hid = hs.data?.[0]?.household_id; check(!!hid, "household created in DB");
   const accs = await admin.from("accounts").select("name").eq("household_id", hid); check(accs.data?.length === 1, "account row in DB");
+  check(hs.data?.length === 1, "exactly one household for the user (no duplicate)");
   check(errors.length === 0, "no page errors / failed Supabase requests" + (errors.length ? ": " + [...new Set(errors)].slice(0, 6).join(" | ") : ""));
   if (hid) await admin.from("households").delete().eq("id", hid);
 } catch (e) { fails++; console.log("FAIL: " + e.message.split("\n")[0]); console.log("errors seen:", [...new Set(errors)].slice(0, 8)); }

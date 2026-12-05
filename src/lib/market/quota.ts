@@ -55,6 +55,13 @@ export const DEFAULT_TD_LIMITS: QuotaLimits = {
   reserve: 40,
 };
 
+/** Compares minute windows by instant: Postgres returns "2026-12-05 13:11:00+00", JS builds "2026-12-05T13:11:00.000Z". */
+export function sameMinute(a: string | null, b: string): boolean {
+  if (!a) return false;
+  const ta = Date.parse(a.includes("T") ? a : a.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"));
+  return Number.isFinite(ta) && ta === Date.parse(b);
+}
+
 export class QuotaManager {
   constructor(private store: UsageStore, private provider = "twelvedata", public limits: QuotaLimits = DEFAULT_TD_LIMITS, private now: () => Date = () => new Date()) {}
 
@@ -68,7 +75,7 @@ export class QuotaManager {
   async snapshot(): Promise<UsageRow & { remainingDay: number; remainingMinute: number }> {
     const { day, minute } = this.keys();
     const row = (await this.store.get(this.provider, day)) ?? { day, credits_used: 0, requests: 0, failures: 0, cache_hits: 0, minute_window: null, minute_credits: 0 };
-    const minuteCredits = row.minute_window === minute ? row.minute_credits : 0;
+    const minuteCredits = sameMinute(row.minute_window, minute) ? row.minute_credits : 0;
     return { ...row, remainingDay: Math.max(0, this.limits.perDay - row.credits_used), remainingMinute: Math.max(0, this.limits.perMinute - minuteCredits) };
   }
 
@@ -86,14 +93,14 @@ export class QuotaManager {
   async record(credits: number, ok: boolean): Promise<void> {
     const { day, minute } = this.keys();
     const row = (await this.store.get(this.provider, day)) ?? { day, credits_used: 0, requests: 0, failures: 0, cache_hits: 0, minute_window: null, minute_credits: 0 };
-    const sameMinute = row.minute_window === minute;
+    const same = sameMinute(row.minute_window, minute);
     await this.store.put(this.provider, {
       ...row,
       credits_used: row.credits_used + credits,
       requests: row.requests + 1,
       failures: row.failures + (ok ? 0 : 1),
       minute_window: minute,
-      minute_credits: (sameMinute ? row.minute_credits : 0) + credits,
+      minute_credits: (same ? row.minute_credits : 0) + credits,
     });
   }
 

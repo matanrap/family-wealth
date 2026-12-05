@@ -77,7 +77,7 @@ export class SupabaseUsageStore implements UsageStore {
   async get(provider: string, day: string): Promise<UsageRow | null> {
     const r = await this.db.from("provider_usage").select("*").eq("provider", provider).eq("day", day).maybeSingle();
     if (!r.data) return null;
-    return { day, credits_used: r.data.credits_used, requests: r.data.requests, failures: r.data.failures, cache_hits: r.data.cache_hits, minute_window: r.data.last_minute_window, minute_credits: r.data.minute_credits };
+    return { day, credits_used: r.data.credits_used, requests: r.data.requests, failures: r.data.failures, cache_hits: r.data.cache_hits, minute_window: r.data.last_minute_window ? new Date(r.data.last_minute_window).toISOString() : null, minute_credits: r.data.minute_credits };
   }
   async put(provider: string, row: UsageRow) {
     await this.db.from("provider_usage").upsert({

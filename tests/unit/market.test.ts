@@ -211,3 +211,13 @@ describe("BOI sync", () => {
     expect(store.interestState!.current_rate).toBeTypeOf("number");
   });
 });
+
+describe("quota minute window", () => {
+  it("treats Postgres and JS timestamp formats of the same minute as equal", async () => {
+    const { sameMinute } = await import("@/lib/market/quota");
+    expect(sameMinute("2026-12-05 13:11:00+00", "2026-12-05T13:11:00.000Z")).toBe(true);
+    expect(sameMinute("2026-12-05T13:11:00.000Z", "2026-12-05T13:11:00.000Z")).toBe(true);
+    expect(sameMinute("2026-12-05 13:10:00+00", "2026-12-05T13:11:00.000Z")).toBe(false);
+    expect(sameMinute(null, "2026-12-05T13:11:00.000Z")).toBe(false);
+  });
+});
