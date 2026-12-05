@@ -104,3 +104,24 @@ export const CURRENCY_META: Record<string, { symbol: string; label: string; colo
 export function currencyColor(code: string) {
   return CURRENCY_META[code]?.color ?? "#94A3B8";
 }
+
+/* ---------------------------------------------------------------- partial ownership of an asset */
+/** The household's share of the whole asset, 0–1 (1 = owns all of it). */
+export function holdingFrac(a: { holding_pct?: number | null }): number {
+  const p = Number(a.holding_pct ?? 100);
+  return Number.isFinite(p) && p > 0 ? Math.min(100, p) / 100 : 1;
+}
+export const isPartial = (a: { holding_pct?: number | null }) => holdingFrac(a) < 0.99999;
+/** Full market value behind a snapshot (falls back to value ÷ share for older rows). */
+export function grossOf(s: { value_original: number; gross_value_original?: number | null }, a: { holding_pct?: number | null }): number {
+  if (s.gross_value_original !== null && s.gross_value_original !== undefined) return Number(s.gross_value_original);
+  return isPartial(a) ? Math.round((s.value_original / holdingFrac(a)) * 100) / 100 : s.value_original;
+}
+/** Household value for a full market value. */
+export const shareOf = (gross: number, a: { holding_pct?: number | null }) => Math.round(gross * holdingFrac(a) * 100) / 100;
+/** "⅓", "½", "¼" … or "40%". */
+export function shareLabel(pct: number): string {
+  const known: [number, string][] = [[50, "½"], [33.333, "⅓"], [66.667, "⅔"], [25, "¼"], [75, "¾"], [20, "⅕"], [16.667, "⅙"]];
+  const hit = known.find(([v]) => Math.abs(v - pct) < 0.01);
+  return hit ? hit[1] : `${Math.round(pct * 100) / 100}%`;
+}

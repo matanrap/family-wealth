@@ -16,7 +16,7 @@ export function emptyData(): HouseholdData {
     ],
     accounts: [], snapshots: [], transactions: [], liabilities: [], liability_balances: [], securities: [], holdings: [], cash_balances: [],
     prices: [], price_history: [], fx_rates: [], interest_rates: [], monthly_records: [], pension_details: [], pension_contributions: [],
-    goals: [], goal_allocations: [], scenarios: [], audit: [],
+    goals: [], goal_allocations: [], scenarios: [], audit: [], salary_profiles: [], recurring_rules: [],
     settings: {
       household_id: "h1", theme: "dark", reduced_motion: "system", fx_source: "boi", prime_spread: 1.5, monthly_expenses_estimate: null, inflation_pct: 2.5,
       alerts: { stale_days: 45, large_change_pct: 10, cash_drift_pct: 5, backup_days: 30, liquidity_soon_days: 60 }, watchlist: [], market_tickers: [], last_backup_at: null,
@@ -30,7 +30,7 @@ export function account(p: Partial<Account> & Pick<Account, "name" | "category">
     ownership: [{ owner_id: OWNERS.matan, pct: 50 }, { owner_id: OWNERS.liron, pct: 50 }],
     liquidity: "immediate", liquidity_date: null, opened_at: null, closed_at: null, status: "active",
     include_in_net_worth: true, include_in_liquid: true, include_in_home_equity: false, planned_monthly_deposit: null,
-    includes_severance: false, portfolio_mode: p.category === "portfolio" ? "simple" : null, cash_target_pct: null,
+    includes_severance: false, portfolio_mode: p.category === "portfolio" ? "simple" : null, cash_target_pct: null, holding_pct: 100,
     color: null, icon: null, notes: null, sort_order: 0, created_at: "2025-01-01T00:00:00Z", ...p,
   };
 }

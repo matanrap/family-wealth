@@ -27,7 +27,7 @@ const SIMS: { value: Sim; label: string; icon: React.ReactNode }[] = [
 function Num({ label, value, onChange, suffix, step }: { label: string; value: number; onChange: (v: number) => void; suffix?: string; step?: number }) {
   return (
     <Field label={label}>
-      <div className="relative"><Input type="number" step={step ?? "any"} dir="ltr" className="num pl-10" value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(parseAmount(e.target.value) ?? 0)} />{suffix && <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">{suffix}</span>}</div>
+      <div className="relative"><Input inputMode="decimal" data-step={step} dir="ltr" className="num pl-10" value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(parseAmount(e.target.value) ?? 0)} />{suffix && <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">{suffix}</span>}</div>
     </Field>
   );
 }

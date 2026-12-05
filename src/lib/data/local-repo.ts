@@ -6,7 +6,7 @@ import { TABLES } from "./repository";
 import { buildDemoData, demoMarket } from "./demo-data";
 import { migrate } from "./backup";
 
-const KEY = "fw_demo_data_v1";
+const KEY = "fw_demo_data_v2";
 
 /**
  * Demo repository: fictitious data kept in the browser only (localStorage),

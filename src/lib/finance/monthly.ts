@@ -2,7 +2,7 @@ import type { Account, HouseholdData, ID, ISODate, Month, MonthlyRecord, OwnerVi
 import { RETURN_BEARING, REVALUED } from "@/lib/domain/meta";
 import { monthEnd, monthOpening } from "@/lib/utils/dates";
 import { D, money, ratio, sum } from "./money";
-import { accountFlows, allFlows, netFlow } from "./flows";
+import { accountFlows, allFlows, bookedContributions, netFlow } from "./flows";
 import { netWorthAt } from "./networth";
 import { accountValueAt, shareOf, type SnapshotIndex } from "./valuation";
 
@@ -102,8 +102,8 @@ export function monthlyReconciliation(data: HouseholdData, index: SnapshotIndex,
   // pension contributions (actual), attributed by account ownership
   const accById = new Map<ID, Account>(data.accounts.map((a) => [a.id, a]));
   const contrib = { employee: D(0), employer: D(0), severance: D(0) };
-  for (const c of data.pension_contributions) {
-    if (c.month !== month || c.kind !== "actual") continue;
+  for (const c of bookedContributions(data.pension_contributions)) {
+    if (c.month !== month) continue;
     const acc = accById.get(c.account_id);
     if (!acc || !acc.include_in_net_worth) continue;
     const share = shareOf(acc.ownership, view);

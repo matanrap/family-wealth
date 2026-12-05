@@ -1,9 +1,9 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ShieldCheck, Plus, Settings2, CalendarCheck, Telescope, Percent, GraduationCap } from "lucide-react";
+import { ShieldCheck, Plus, Settings2, CalendarCheck, Telescope, Percent, GraduationCap, Trash2, Bot } from "lucide-react";
 import { useWealth } from "@/components/providers/store";
-import { Card, CardHeader, PageHeader, Button, Table, Badge, Field, Input, Select, EmptyState } from "@/components/ui/primitives";
+import { Card, CardHeader, PageHeader, Button, Table, Badge, Field, Input, Select, EmptyState, Switch } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/dialog";
 import { Money, Delta } from "@/components/ui/money";
 import { AccountIcon } from "@/components/ui/icon";
@@ -12,11 +12,25 @@ import { barOption, lineOption } from "@/components/charts/presets";
 import { Stat } from "@/components/features/widgets";
 import { accountValueAt } from "@/lib/finance/valuation";
 import { periodPerformance } from "@/lib/finance/returns";
-import { allFlows } from "@/lib/finance/flows";
+import { allFlows, bookedContributions } from "@/lib/finance/flows";
 import { project } from "@/lib/finance/forecast";
 import { addMonthToMonth, monthOf } from "@/lib/utils/dates";
-import { fmtMonth, fmtMoney, fmtPct, parseAmount, uid } from "@/lib/utils/format";
-import type { Account, PensionContribution, PensionDetails } from "@/lib/domain/types";
+import { cn, fmtMonth, fmtMoney, fmtPct, parseAmount, uid } from "@/lib/utils/format";
+import type { Account, PensionContribution, PensionDetails, PensionTrack } from "@/lib/domain/types";
+import { contributionFor, currentSalary } from "@/lib/finance/automation";
+
+const TRACK_SUGGESTIONS = ["מסלול כללי", "מסלול מניות", "מסלול S&P 500", "מסלול מחקה מדד", "מסלול אג״ח", "מסלול שקלי טהור", "מסלול הלכה", "מסלול לבני 50 ומטה", "מסלול לבני 50–60", "מסלול לבני 60 ומעלה", "מסלול כספי"];
+const TRACK_COLORS = ["#A78BFA", "#6366F1", "#06B6D4", "#F59E0B", "#10B981", "#F472B6"];
+
+/** Split bar for investment tracks (e.g. 40% / 60%). */
+function TrackBar({ tracks, className }: { tracks: PensionTrack[]; className?: string }) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <div className="flex h-2 overflow-hidden rounded-full bg-surface-2">{tracks.map((t, i) => <div key={i} style={{ width: `${Math.max(0, t.pct)}%`, background: TRACK_COLORS[i % TRACK_COLORS.length] }} />)}</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-fg-2">{tracks.map((t, i) => <span key={i} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: TRACK_COLORS[i % TRACK_COLORS.length] }} />{t.name || "—"} <b className="num">{t.pct}%</b></span>)}</div>
+    </div>
+  );
+}
 
 const PRODUCT: Record<PensionDetails["product_type"], string> = { pension: "קרן פנסיה", managers_insurance: "ביטוח מנהלים", provident: "קופת גמל", study_fund: "קרן השתלמות", investment_provident: "גמל להשקעה" };
 
@@ -32,7 +46,7 @@ export default function PensionPage() {
   const months12 = Array.from({ length: 12 }, (_, i) => addMonthToMonth(monthOf(today), i - 11));
 
   const contribs = live.pension_contributions.filter((c) => accts.some((a) => a.id === c.account_id));
-  const actual = contribs.filter((c) => c.kind === "actual");
+  const actual = bookedContributions(contribs);
   const ytd = actual.filter((c) => c.month.startsWith(year));
   const sumBy = (k: "employee" | "employer" | "severance") => ytd.reduce((s, c) => s + c[k], 0);
   const total = accts.reduce((s, a) => s + (accountValueAt(a, today, index).value_ils ?? 0), 0);
@@ -80,10 +94,11 @@ export default function PensionPage() {
             <Card key={a.id} className="p-5" hover>
               <div className="flex items-center gap-3">
                 <AccountIcon account={a} size={42} />
-                <div className="min-w-0 flex-1"><Link href={`/accounts/${a.id}`} className="block truncate font-semibold hover:text-primary">{a.name}</Link><div className="text-xs text-fg-3">{d ? PRODUCT[d.product_type] : a.category === "study_fund" ? "קרן השתלמות" : "פנסיה"}{a.institution ? ` · ${a.institution}` : ""}{d?.track ? ` · ${d.track}` : ""}</div></div>
+                <div className="min-w-0 flex-1"><Link href={`/accounts/${a.id}`} className="block truncate font-semibold hover:text-primary">{a.name}</Link><div className="text-xs text-fg-3">{d ? PRODUCT[d.product_type] : a.category === "study_fund" ? "קרן השתלמות" : "פנסיה"}{a.institution ? ` · ${a.institution}` : ""}{d?.auto_contributions ? " · הפקדה אוטומטית" : ""}</div></div>
                 {a.category === "study_fund" && a.liquidity_date && <Badge tone={a.liquidity_date <= today ? "gain" : "neutral"}><GraduationCap className="h-3 w-3" />{a.liquidity_date <= today ? "נזילה" : `נזילה ב-${a.liquidity_date.slice(0, 4)}`}</Badge>}
               </div>
               <div className="mt-4 flex items-end justify-between"><div className="text-xl font-bold"><Money value={v.value_ils} animate={false} /></div>{p.gain !== null && <Delta value={p.gain} size="xs" compact />}</div>
+              {d && (d.tracks?.length ? <TrackBar tracks={d.tracks} className="mt-3" /> : d.track ? <div className="mt-3 text-[11px] text-fg-2">{d.track}</div> : null)}
               <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px]">
                 <div className="rounded-xl bg-surface-2/60 p-2"><div className="text-fg-3">עובד</div><div className="num mt-0.5 font-semibold">{d?.employee_pct ?? "—"}%</div></div>
                 <div className="rounded-xl bg-surface-2/60 p-2"><div className="text-fg-3">מעסיק</div><div className="num mt-0.5 font-semibold">{d?.employer_pct ?? "—"}%</div></div>
@@ -128,7 +143,7 @@ export default function PensionPage() {
                 <td>{fmtMonth(c.month)}</td><td>{live.accounts.find((a) => a.id === c.account_id)?.name}</td>
                 <td className="num text-fg-3">{fmtMoney(c.salary)}</td><td className="num">{fmtMoney(c.employee)}</td><td className="num">{fmtMoney(c.employer)}</td><td className="num">{fmtMoney(c.severance)}</td>
                 <td className="num font-semibold">{fmtMoney(c.employee + c.employer + c.severance)}</td>
-                <td><Badge tone={c.kind === "actual" ? "gain" : "neutral"}>{c.kind === "actual" ? "בפועל" : "צפוי"}</Badge></td>
+                <td><Badge tone={c.kind === "actual" ? "gain" : c.kind === "auto" ? "primary" : "neutral"}>{c.kind === "actual" ? "בפועל" : c.kind === "auto" ? "אוטומטי" : "צפוי"}</Badge></td>
               </tr>
             ))}
           </tbody>
@@ -151,7 +166,8 @@ function ContributionDialog({ account, onClose }: { account: Account; onClose: (
   const [emp, setEmp] = React.useState(calc(d?.employee_pct));
   const [er, setEr] = React.useState(calc(d?.employer_pct));
   const [sev, setSev] = React.useState(calc(d?.severance_pct));
-  const exists = w.live.pension_contributions.find((c) => c.account_id === account.id && c.month === month && c.kind === "actual");
+  // An actual entry replaces an automatic one for the same month (same row, kind → actual).
+  const exists = w.live.pension_contributions.find((c) => c.account_id === account.id && c.month === month && c.kind === "actual") ?? w.live.pension_contributions.find((c) => c.account_id === account.id && c.month === month && c.kind === "auto");
   const save = async () => {
     const row: PensionContribution = { id: exists?.id ?? uid(), household_id: w.live.household.id, account_id: account.id, month, salary: s, employee: parseAmount(emp) ?? 0, employer: parseAmount(er) ?? 0, severance: parseAmount(sev) ?? 0, kind: "actual", notes: null };
     if (await w.actions.upsert("pension_contributions", [row], "ההפקדה נשמרה")) onClose();
@@ -174,24 +190,76 @@ function ContributionDialog({ account, onClose }: { account: Account; onClose: (
 function DetailsDialog({ account, onClose }: { account: Account; onClose: () => void }) {
   const w = useWealth();
   const cur = w.live.pension_details.find((p) => p.account_id === account.id);
-  const [d, setD] = React.useState<PensionDetails>(cur ?? { account_id: account.id, household_id: w.live.household.id, product_type: account.category === "study_fund" ? "study_fund" : "pension", track: null, base_salary: null, insured_salary: null, employee_pct: null, employer_pct: null, severance_pct: null, fee_deposit_pct: null, fee_balance_pct: null, insurance_cost: null, expected_return_pct: null });
+  const [d, setD] = React.useState<PensionDetails>(cur ?? { account_id: account.id, household_id: w.live.household.id, product_type: account.category === "study_fund" ? "study_fund" : "pension", track: null, tracks: [], owner_id: null, auto_contributions: false, auto_start_month: null, base_salary: null, insured_salary: null, employee_pct: null, employer_pct: null, severance_pct: null, fee_deposit_pct: null, fee_balance_pct: null, insurance_cost: null, expected_return_pct: null });
   const num = (k: keyof PensionDetails) => ({ value: d[k] === null || d[k] === undefined ? "" : String(d[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: parseAmount(e.target.value) }), inputMode: "decimal" as const, dir: "ltr", className: "num" });
-  const save = async () => { if (await w.actions.upsert("pension_details", [d], "פרטי המוצר נשמרו")) onClose(); };
+  const tracks = d.tracks?.length ? d.tracks : d.track ? [{ name: d.track, pct: 100 }] : [];
+  const setTracks = (t: PensionTrack[]) => setD({ ...d, tracks: t, track: t.length ? t.map((x) => (t.length > 1 ? `${x.name} ${x.pct}%` : x.name)).join(" / ") : null });
+  const total = Math.round(tracks.reduce((a, t) => a + (Number(t.pct) || 0), 0) * 1000) / 1000;
+  const trackErr = tracks.length && Math.abs(total - 100) > 0.01 ? `סך החלוקה ${total}% — צריך להיות 100%` : tracks.some((t) => !t.name.trim()) ? "לכל מסלול צריך שם" : null;
+  const autoErr = d.auto_contributions && !d.owner_id ? "בחרו של מי השכר" : d.auto_contributions && !d.auto_start_month ? "בחרו חודש התחלה" : null;
+  const save = async () => { if (trackErr || autoErr) return; if (await w.actions.upsert("pension_details", [{ ...d, tracks }], "פרטי המוצר נשמרו")) onClose(); };
+  const salaryOf = d.owner_id ? currentSalary(w.live.salary_profiles, d.owner_id, monthOf(w.today)) : null;
+  const preview = salaryOf !== null ? contributionFor(d, salaryOf) : null;
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title="פרטי מוצר" description={account.name} size="md" icon={<Settings2 className="h-5 w-5" />}
-      footer={<><Button variant="ghost" onClick={onClose}>ביטול</Button><Button onClick={save}>שמירה</Button></>}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="סוג מוצר"><Select value={d.product_type} onChange={(e) => setD({ ...d, product_type: e.target.value as PensionDetails["product_type"] })}>{Object.entries(PRODUCT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-        <Field label="מסלול השקעה" className="sm:col-span-2"><Input value={d.track ?? ""} onChange={(e) => setD({ ...d, track: e.target.value || null })} /></Field>
-        <Field label="שכר בסיס"><Input {...num("base_salary")} /></Field>
-        <Field label="שכר מבוטח"><Input {...num("insured_salary")} /></Field>
-        <Field label="עלות ביטוח חודשית"><Input {...num("insurance_cost")} /></Field>
-        <Field label="% עובד"><Input {...num("employee_pct")} /></Field>
-        <Field label="% מעסיק"><Input {...num("employer_pct")} /></Field>
-        <Field label="% פיצויים"><Input {...num("severance_pct")} /></Field>
-        <Field label="ד״נ מהפקדה %"><Input {...num("fee_deposit_pct")} /></Field>
-        <Field label="ד״נ מצבירה %"><Input {...num("fee_balance_pct")} /></Field>
-        <Field label="תשואה צפויה %"><Input {...num("expected_return_pct")} /></Field>
+    <Modal open onOpenChange={(o) => !o && onClose()} title="פרטי מוצר" description={account.name} size="lg" icon={<Settings2 className="h-5 w-5" />}
+      footer={<><Button variant="ghost" onClick={onClose}>ביטול</Button><Button onClick={save} disabled={!!trackErr || !!autoErr}>שמירה</Button></>}>
+      <div className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="סוג מוצר"><Select value={d.product_type} onChange={(e) => setD({ ...d, product_type: e.target.value as PensionDetails["product_type"] })}>{Object.entries(PRODUCT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <Field label="עלות ביטוח חודשית"><Input {...num("insurance_cost")} /></Field>
+          <Field label="תשואה צפויה %"><Input {...num("expected_return_pct")} /></Field>
+        </div>
+
+        <div className="rounded-2xl border border-line p-4">
+          <div className="mb-3 flex items-center justify-between"><div className="text-sm font-medium">מסלולי השקעה</div><span className={`num text-xs ${trackErr ? "text-loss" : "text-fg-3"}`}>{tracks.length ? `סה״כ ${total}%` : ""}</span></div>
+          <datalist id="pension-tracks">{TRACK_SUGGESTIONS.map((t) => <option key={t} value={t} />)}</datalist>
+          <div className="space-y-2">
+            {tracks.map((t, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Input list="pension-tracks" aria-label={`שם מסלול ${i + 1}`} placeholder="למשל: מסלול מניות" value={t.name} onChange={(e) => setTracks(tracks.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                <div className="relative w-28 shrink-0"><Input inputMode="decimal" dir="ltr" aria-label={`אחוז מסלול ${i + 1}`} className="num pl-7" value={t.pct} onChange={(e) => setTracks(tracks.map((x, j) => (j === i ? { ...x, pct: parseAmount(e.target.value) ?? 0 } : x)))} /><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">%</span></div>
+                <button type="button" onClick={() => setTracks(tracks.filter((_, j) => j !== i))} className="text-fg-3 hover:text-loss" aria-label="הסרת מסלול"><Trash2 className="h-4 w-4" /></button>
+              </div>
+            ))}
+          </div>
+          {tracks.length > 0 && <TrackBar tracks={tracks} className="mt-3" />}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setTracks([...tracks, { name: "", pct: Math.max(0, Math.round((100 - total) * 1000) / 1000) }])}><Plus className="h-4 w-4" />הוספת מסלול</Button>
+            {tracks.length >= 2 && <Button size="sm" variant="ghost" onClick={() => setTracks(tracks.map((t, i) => ({ ...t, pct: i === tracks.length - 1 ? Math.round((100 - Math.floor(100 / tracks.length * 100) / 100 * (tracks.length - 1)) * 100) / 100 : Math.floor(100 / tracks.length * 100) / 100 })))}>חלוקה שווה</Button>}
+            {trackErr && <span className="text-xs text-loss">{trackErr}</span>}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line p-4">
+          <div className="mb-3 text-sm font-medium">הפקדות ודמי ניהול</div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="% עובד"><Input {...num("employee_pct")} /></Field>
+            <Field label="% מעסיק (תגמולים)"><Input {...num("employer_pct")} /></Field>
+            <Field label="% פיצויים"><Input {...num("severance_pct")} /></Field>
+            <Field label="תקרת שכר להפקדה" hint="אופציונלי, למשל תקרת קרן השתלמות"><Input {...num("insured_salary")} /></Field>
+            <Field label="ד״נ מהפקדה %"><Input {...num("fee_deposit_pct")} /></Field>
+            <Field label="ד״נ מצבירה %"><Input {...num("fee_balance_pct")} /></Field>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-primary/25 bg-primary-soft/40 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div><div className="flex items-center gap-2 text-sm font-medium"><Bot className="h-4 w-4 text-primary" />הפקדות אוטומטיות לפי שכר</div><div className="mt-1 text-xs text-fg-3">בכל חודש תיווצר הפקדה (עובד, מעסיק ופיצויים) לפי השכר והאחוזים, והיתרה תתעדכן בהערכה עד הדוח הבא מהקרן.</div></div>
+            <Switch checked={d.auto_contributions} onChange={(v) => setD({ ...d, auto_contributions: v, auto_start_month: d.auto_start_month ?? monthOf(w.today) })} label="" />
+          </div>
+          {d.auto_contributions && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <Field label="השכר של"><Select value={d.owner_id ?? ""} onChange={(e) => setD({ ...d, owner_id: e.target.value || null })}><option value="">בחירה…</option>{w.live.owners.map((o) => <option key={o.id} value={o.id}>{o.display_name}</option>)}</Select></Field>
+              <Field label="החל מחודש"><Input type="month" dir="ltr" value={d.auto_start_month ?? ""} onChange={(e) => setD({ ...d, auto_start_month: e.target.value || null })} /></Field>
+              <div className="rounded-xl bg-surface-2/70 p-3 text-xs">
+                {salaryOf === null ? <span className="text-gold">לא הוגדר שכר. מגדירים אותו ב<a href="/settings?tab=salary" className="underline">הגדרות ← שכר והפקדות קבועות</a></span> : preview && (
+                  <><div className="text-fg-3">שכר <span className="num">{fmtMoney(salaryOf)}</span> → הפקדה חודשית</div><div className="num mt-1 text-base font-semibold">{fmtMoney(preview.employee + preview.employer + preview.severance)}</div><div className="num text-fg-3">עובד {fmtMoney(preview.employee)} · מעסיק {fmtMoney(preview.employer)} · פיצויים {fmtMoney(preview.severance)}</div></>
+                )}
+              </div>
+              {autoErr && <span className="text-xs text-loss sm:col-span-3">{autoErr}</span>}
+            </div>
+          )}
+        </div>
       </div>
     </Modal>
   );

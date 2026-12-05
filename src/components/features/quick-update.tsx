@@ -12,7 +12,7 @@ import { SuccessCheck } from "./confetti";
 import { accountValueAt, fxRateAt, liabilityBalanceAt } from "@/lib/finance/valuation";
 import { cn, fmtDate, fmtMoney, parseAmount, uid, relativeDays } from "@/lib/utils/format";
 import { parseCSV } from "@/lib/data/backup";
-import { CURRENCY_META } from "@/lib/domain/meta";
+import { CURRENCY_META, grossOf, isPartial, shareLabel, shareOf } from "@/lib/domain/meta";
 
 interface Row {
   value: string;
@@ -79,11 +79,14 @@ export function QuickUpdateDialog({ open, onOpenChange }: { open: boolean; onOpe
       });
       const inv = parseAmount(row.invested) ?? 0, liab = parseAmount(row.portLiab) ?? 0;
       const ils = Math.round((cashIls + inv - liab) * 100) / 100;
-      return { valueOriginal: fx ? Math.round((ils / fx) * 100) / 100 : null, ils, fx, cashIls: Math.round(cashIls * 100) / 100, invested: inv, liab, breakdown };
+      return { valueOriginal: fx ? Math.round((ils / fx) * 100) / 100 : null, gross: null as number | null, ils, fx, cashIls: Math.round(cashIls * 100) / 100, invested: inv, liab, breakdown };
     }
-    const v = row.status === "unchanged" ? prevOf(a).snapshot?.value_original ?? null : parseAmount(row.value);
-    if (v === null || fx === null) return null;
-    return { valueOriginal: v, ils: Math.round(v * fx * 100) / 100, fx, cashIls: null as number | null, invested: null as number | null, liab: null as number | null, breakdown: null as ValuationSnapshot["cash_breakdown"] };
+    // For a partially held asset the user types the FULL market value; we store the household's share.
+    const prevSnap = prevOf(a).snapshot;
+    const raw = row.status === "unchanged" ? (prevSnap ? grossOf(prevSnap, a) : null) : parseAmount(row.value);
+    if (raw === null || fx === null) return null;
+    const v = isPartial(a) ? shareOf(raw, a) : raw;
+    return { valueOriginal: v, gross: isPartial(a) ? raw : null, ils: Math.round(v * fx * 100) / 100, fx, cashIls: null as number | null, invested: null as number | null, liab: null as number | null, breakdown: null as ValuationSnapshot["cash_breakdown"] };
   };
 
   const pending = accounts.filter((a) => rows[a.id] && rows[a.id].status !== "skip" && a.portfolio_mode !== "advanced" && resolve(a, rows[a.id]));
@@ -116,7 +119,7 @@ export function QuickUpdateDialog({ open, onOpenChange }: { open: boolean; onOpe
       const r = resolve(a, row)!;
       const d = perAsset ? row.date : date;
       snaps.push({
-        id: uid(), household_id: a.household_id, account_id: a.id, valuation_date: d, entered_at: now, currency: a.currency, value_original: r.valueOriginal ?? r.ils,
+        id: uid(), household_id: a.household_id, account_id: a.id, valuation_date: d, entered_at: now, currency: a.currency, value_original: r.valueOriginal ?? r.ils, gross_value_original: r.gross,
         fx_rate: r.fx ?? 1, fx_source: a.currency === "ILS" ? "base" : "manual", value_ils: r.ils, cash_ils: r.cashIls, invested_ils: r.invested, liabilities_ils: r.liab,
         cash_breakdown: r.breakdown, source: "manual", update_type: row.status === "unchanged" ? "unchanged" : "regular", supersedes_id: null, notes: null,
       });
@@ -200,10 +203,10 @@ export function QuickUpdateDialog({ open, onOpenChange }: { open: boolean; onOpe
                       <AccountIcon account={a} size={34} />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{a.name}</div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-fg-3"><span>{owner}</span>{a.currency !== "ILS" && <Badge>{a.currency}</Badge>}{prev.as_of && <span>· {relativeDays(prev.age_days)}</span>}</div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-fg-3"><span>{owner}</span>{a.currency !== "ILS" && <Badge>{a.currency}</Badge>}{isPartial(a) && <Badge tone="gold">חלקנו {shareLabel(a.holding_pct)}</Badge>}{prev.as_of && <span>· {relativeDays(prev.age_days)}</span>}</div>
                       </div>
                     </div>
-                    <div className="text-xs text-fg-2"><div className="num">{prev.snapshot ? fmtMoney(prev.snapshot.value_original, { currency: a.currency }) : "—"}</div>{prev.as_of && <div className="num text-[10px] text-fg-3">{fmtDate(prev.as_of)}</div>}</div>
+                    <div className="text-xs text-fg-2"><div className="num">{prev.snapshot ? fmtMoney(grossOf(prev.snapshot, a), { currency: a.currency }) : "—"}</div>{prev.as_of && <div className="num text-[10px] text-fg-3">{fmtDate(prev.as_of)}</div>}</div>
                     {auto ? (
                       <div className="col-span-2 flex items-center gap-2 text-xs text-sky-400 md:col-span-3"><Bot className="h-4 w-4" />מחושב אוטומטית מהחזקות ומחירי שוק — עדכון דרך מסך התיק</div>
                     ) : (
@@ -211,14 +214,14 @@ export function QuickUpdateDialog({ open, onOpenChange }: { open: boolean; onOpe
                         <div className="flex items-center gap-1.5">
                           <div className="relative flex-1">
                             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">{CURRENCY_META[a.currency]?.symbol}</span>
-                            <Input inputMode="decimal" aria-label={`שווי חדש ${a.name}`} dir="ltr" className="h-9 pl-7 text-left num" placeholder={prev.snapshot ? String(prev.snapshot.value_original) : "0"}
-                              value={row.status === "unchanged" ? String(prev.snapshot?.value_original ?? "") : row.value} disabled={row.status !== "pending" || (a.category === "portfolio" && row.open)}
+                            <Input inputMode="decimal" aria-label={`שווי חדש ${a.name}`} dir="ltr" className="h-9 pl-7 text-left num" placeholder={prev.snapshot ? String(grossOf(prev.snapshot, a)) : "0"}
+                              value={row.status === "unchanged" ? String(prev.snapshot ? grossOf(prev.snapshot, a) : "") : row.value} disabled={row.status !== "pending" || (a.category === "portfolio" && row.open)}
                               onChange={(e) => upd(a.id, { value: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget.closest("li")?.nextElementSibling?.querySelector("input") as HTMLInputElement | null)?.focus(); }} />
                           </div>
                         </div>
                         <div>{change !== null ? <Delta value={change} pct={prev.value_ils ? (change / Math.abs(prev.value_ils)) * 100 : null} size="xs" compact /> : <span className="text-xs text-fg-3">—</span>}</div>
                         <div className="col-span-2 flex items-center justify-end gap-1 md:col-span-1">
-                          <IconBtn label="העתקת יתרה קודמת" onClick={() => upd(a.id, { value: String(prev.snapshot?.value_original ?? ""), status: "pending" })} disabled={!prev.snapshot}><Copy className="h-4 w-4" /></IconBtn>
+                          <IconBtn label="העתקת יתרה קודמת" onClick={() => upd(a.id, { value: prev.snapshot ? String(grossOf(prev.snapshot, a)) : "", status: "pending" })} disabled={!prev.snapshot}><Copy className="h-4 w-4" /></IconBtn>
                           <IconBtn label="לא השתנה" active={row.status === "unchanged"} onClick={() => upd(a.id, { status: row.status === "unchanged" ? "pending" : "unchanged" })} disabled={!prev.snapshot}><Check className="h-4 w-4" /></IconBtn>
                           <IconBtn label="דילוג" active={row.status === "skip"} onClick={() => upd(a.id, { status: row.status === "skip" ? "pending" : "skip" })}><SkipForward className="h-4 w-4" /></IconBtn>
                           <IconBtn label="פרטים נוספים" active={row.open} onClick={() => upd(a.id, { open: !row.open })}><ChevronDown className={cn("h-4 w-4 transition-transform", row.open && "rotate-180")} /></IconBtn>

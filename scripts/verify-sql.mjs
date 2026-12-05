@@ -79,3 +79,25 @@ denied = false;
 try { await as(C, `select public.accept_invitation($1)`, [tok]); } catch { denied = true; }
 check(denied, "invitation is single-use");
 console.log("ALL SQL CHECKS PASSED");
+// Migration 0005: salaries, standing orders, partial holdings
+const ownerA = (await as(A, `select id from public.owners where household_id=$1 limit 1`, [ha])).rows[0].id;
+const ownerB = (await as(B, `select id from public.owners where household_id=$1 limit 1`, [hb])).rows[0].id;
+await as(A, `insert into public.salary_profiles(household_id,owner_id,gross_monthly,effective_from) values ($1,$2,25000.5,'2026-01')`, [ha, ownerA]);
+check((await as(B, `select * from public.salary_profiles`)).rows.length === 0, "B cannot see A's salaries");
+denied = false;
+try { await as(B, `insert into public.salary_profiles(household_id,owner_id,gross_monthly,effective_from) values ($1,$2,1,'2026-01')`, [hb, ownerA]); } catch { denied = true; }
+check(denied, "salary cannot point at another household's owner");
+denied = false;
+try { await as(B, `insert into public.recurring_rules(household_id,name,account_id,amount,day_of_month,start_month) values ($1,'x',$2,100,10,'2026-01')`, [hb, acc]); } catch { denied = true; }
+check(denied, "standing order cannot target another household's account");
+const rule = (await as(A, `insert into public.recurring_rules(household_id,name,account_id,amount,day_of_month,start_month) values ($1,'r',$2,100,10,'2026-01') returning id`, [ha, acc])).rows[0].id;
+await as(A, `select public.save_valuation_batch($1, $2::jsonb, $3::jsonb)`, [ha,
+  JSON.stringify([{ account_id: acc, valuation_date: "2026-12-01", currency: "ILS", value_original: 100, gross_value_original: 300, fx_rate: 1, value_ils: 100, source: "estimate", update_type: "auto_deposit" }]),
+  JSON.stringify([{ date: "2026-12-01", type: "deposit", amount: 100, currency: "ILS", fx_rate: 1, amount_ils: 100, account_id: acc, target_account_id: acc, recurring_rule_id: rule }])]);
+check((await as(A, `select gross_value_original from public.valuation_snapshots where update_type='auto_deposit'`)).rows[0]?.gross_value_original == 300, "batch RPC stores gross value + auto_deposit");
+check((await as(A, `select count(*)::int c from public.transactions where recurring_rule_id=$1`, [rule])).rows[0].c === 1, "batch RPC stores recurring_rule_id");
+denied = false;
+try { await as(A, `update public.accounts set holding_pct = 0 where id=$1`, [acc]); } catch { denied = true; }
+check(denied, "holding_pct must be > 0");
+void ownerB;
+console.log("ALL 0005 CHECKS PASSED");

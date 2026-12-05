@@ -27,13 +27,18 @@ export function makeBackup(data: HouseholdData): Backup {
 export function migrate(raw: Partial<HouseholdData> & { schema_version?: number }): HouseholdData {
   const d = raw as HouseholdData;
   const v = raw.schema_version ?? 1;
-  // v1 is current. Future migrations: if (v < 2) { ...transform...; }
+  // v2: partial asset ownership, pension tracks/automation, salaries, recurring deposits.
   const defaults: Partial<HouseholdData> = {
     owners: [], accounts: [], snapshots: [], transactions: [], liabilities: [], liability_balances: [], securities: [], holdings: [], cash_balances: [],
     prices: [], price_history: [], fx_rates: [], interest_rates: [], monthly_records: [], pension_details: [], pension_contributions: [], goals: [],
-    goal_allocations: [], scenarios: [], audit: [],
+    goal_allocations: [], scenarios: [], audit: [], salary_profiles: [], recurring_rules: [],
   };
   for (const [k, val] of Object.entries(defaults)) if (!(d as unknown as Record<string, unknown>)[k]) (d as unknown as Record<string, unknown>)[k] = val;
+  for (const a of d.accounts) if (a.holding_pct === undefined || a.holding_pct === null) a.holding_pct = 100; else a.holding_pct = Number(a.holding_pct);
+  for (const p of d.pension_details) {
+    if (!Array.isArray(p.tracks)) p.tracks = p.track ? [{ name: p.track, pct: 100 }] : [];
+    p.owner_id ??= null; p.auto_contributions ??= false; p.auto_start_month ??= null;
+  }
   d.schema_version = Math.max(v, SCHEMA_VERSION);
   return d;
 }

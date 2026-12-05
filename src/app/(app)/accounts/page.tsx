@@ -7,7 +7,7 @@ import { useWealth } from "@/components/providers/store";
 import { Card, PageHeader, Segmented, Input, Select, Button, Table, Badge, EmptyState } from "@/components/ui/primitives";
 import { Money, Delta, DataTag, Sparkline } from "@/components/ui/money";
 import { AccountIcon, accountColor } from "@/components/ui/icon";
-import { CATEGORY_META, GROUP_META, LIQUIDITY_META } from "@/lib/domain/meta";
+import { CATEGORY_META, GROUP_META, LIQUIDITY_META, isPartial, shareLabel } from "@/lib/domain/meta";
 import { netWorthAt } from "@/lib/finance/networth";
 import { accountValueAt } from "@/lib/finance/valuation";
 import { addMonths } from "@/lib/utils/dates";
@@ -86,7 +86,7 @@ export default function AccountsPage() {
                     <AccountIcon account={a} size={42} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-semibold">{a.name}</div>
-                      <div className="mt-0.5 truncate text-xs text-fg-3">{CATEGORY_META[a.category].label}{a.institution ? ` · ${a.institution}` : ""}</div>
+                      <div className="mt-0.5 truncate text-xs text-fg-3">{CATEGORY_META[a.category].label}{a.institution ? ` · ${a.institution}` : ""}{isPartial(a) && <span className="text-gold"> · חלקנו {shareLabel(a.holding_pct)}</span>}</div>
                     </div>
                     {a.currency !== "ILS" && <Badge tone="primary">{a.currency}</Badge>}
                     {a.status === "closed" && <Badge>סגור</Badge>}

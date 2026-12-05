@@ -8,6 +8,7 @@ import { buildIndex, withLiveSnapshots, type SnapshotIndex } from "@/lib/finance
 import { computeKpis, buildInsights, type Insight, type Kpis } from "@/lib/finance/analytics";
 import { earliestDataDate } from "@/lib/finance/networth";
 import { periodRange, todayIL, type PeriodKey } from "@/lib/utils/dates";
+import { planAutomation, planSize } from "@/lib/finance/automation";
 
 export interface WealthState {
   repo: Repository;
@@ -111,6 +112,31 @@ export function WealthProvider({ repo, initial, initialMarket, children, ui }: {
     reloadMarket: async () => { setMarket(await repo.loadMarket()); },
     restore: (nd) => run(() => repo.restore(nd), () => nd, "הגיבוי שוחזר בהצלחה"),
   }), [repo, run]);
+
+  // Automatic deposits: salary-based pension contributions + standing orders.
+  // Deterministic ids make this idempotent (reloads, two tabs, two partners).
+  const autoBusy = React.useRef(false);
+  const autoKey = `${data.household.id}|${data.salary_profiles.length}|${data.recurring_rules.length}|${JSON.stringify(data.salary_profiles.map((x) => [x.gross_monthly, x.effective_from]))}|${JSON.stringify(data.recurring_rules.map((r) => [r.active, r.amount, r.start_month, r.end_month, r.day_of_month, r.update_balance]))}|${JSON.stringify(data.pension_details.map((d) => [d.account_id, d.auto_contributions, d.owner_id, d.auto_start_month, d.employee_pct, d.employer_pct, d.severance_pct, d.insured_salary]))}`;
+  React.useEffect(() => {
+    if (autoBusy.current) return;
+    const plan = planAutomation(data, today);
+    if (!planSize(plan)) return;
+    autoBusy.current = true;
+    (async () => {
+      try {
+        if (plan.contributions.length) await repo.upsert("pension_contributions", plan.contributions);
+        if (plan.snapshots.length || plan.transactions.length) await repo.saveValuationBatch(plan.snapshots, plan.transactions, []);
+        const n = plan.contributions.length + plan.transactions.length;
+        if (n) toast.success(`נרשמו ${n} הפקדות אוטומטיות`, { description: "לפי השכר והוראות הקבע שהוגדרו" });
+      } catch {
+        // another tab / partner probably recorded the same rows first — reload picks them up
+      } finally {
+        try { setData(await repo.load()); } catch { /* keep current */ }
+        autoBusy.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey, repo, today]);
 
   const value: WealthState = { repo, mode: repo.mode, data, live, index, today, view, setView, period, setPeriod, custom, setCustom, range, kpis, insights, market, boiRate, lastUpdated, actions, ui };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

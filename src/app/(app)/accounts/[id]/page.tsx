@@ -12,7 +12,8 @@ import { Chart, useChartTheme } from "@/components/charts/chart";
 import { lineOption } from "@/components/charts/presets";
 import { AccountDialog } from "@/components/features/account-dialog";
 import { Stat } from "@/components/features/widgets";
-import { CATEGORY_META, LIQUIDITY_META, TX_META, RETURN_BEARING } from "@/lib/domain/meta";
+import { RecurringRulesCard } from "@/components/features/automation-settings";
+import { CATEGORY_META, LIQUIDITY_META, TX_META, RETURN_BEARING, grossOf, isPartial, shareLabel, shareOf, holdingFrac } from "@/lib/domain/meta";
 import { accountValueAt, fxRateAt } from "@/lib/finance/valuation";
 import { allFlows, flowSign } from "@/lib/finance/flows";
 import { periodPerformance, twrMonthly, accountXirr, METHOD_LABEL, type ReturnResult } from "@/lib/finance/returns";
@@ -69,12 +70,13 @@ export default function AccountDetailPage() {
                 <Badge>{LIQUIDITY_META[account.liquidity].label}</Badge>{account.currency !== "ILS" && <Badge tone="primary">{account.currency}</Badge>}
                 {account.status === "closed" && <Badge tone="loss">סגור</Badge>}
               </div>
-              <div className="mt-1 text-xs text-fg-3">בעלות: {owners}</div>
+              <div className="mt-1 text-xs text-fg-3">בעלות: {owners}{isPartial(account) && <> · <span className="text-gold">משק הבית מחזיק {shareLabel(account.holding_pct)} מהנכס</span></>}</div>
             </div>
           </div>
           <div className="text-left md:text-right">
             <div className="text-3xl font-extrabold"><Money value={cur.value_ils} /></div>
             <div className="mt-1 flex items-center gap-2 md:justify-end">
+              {cur.snapshot && isPartial(account) && <span className="num text-xs text-fg-3">שווי שוק מלא {fmtMoney(grossOf(cur.snapshot, account), { currency: account.currency })} · חלקנו {Math.round(holdingFrac(account) * 1000) / 10}%</span>}
               {cur.snapshot && account.currency !== "ILS" && <span className="num text-xs text-fg-3">{fmtMoney(cur.snapshot.value_original, { currency: account.currency })} · שער {cur.snapshot.fx_rate.toFixed(4)}</span>}
               {cur.status === "stale" ? <DataTag kind="stale" date={cur.as_of} /> : cur.status === "missing" ? <DataTag kind="missing" /> : <DataTag kind={cur.snapshot?.source === "computed" ? "computed" : cur.snapshot?.source === "auto" ? "auto" : "manual"} date={cur.as_of} />}
             </div>
@@ -123,7 +125,7 @@ export default function AccountDetailPage() {
               return (
                 <tr key={s.id} className={superseded ? "opacity-45" : ""}>
                   <td className="num">{fmtDate(s.valuation_date)}</td>
-                  <td className={`num font-medium ${superseded ? "line-through" : ""}`}>{fmtMoney(s.value_ils)}{s.currency !== "ILS" && <div className="text-[11px] text-fg-3">{fmtMoney(s.value_original, { currency: s.currency })}</div>}</td>
+                  <td className={`num font-medium ${superseded ? "line-through" : ""}`}>{fmtMoney(s.value_ils)}{s.currency !== "ILS" && <div className="text-[11px] text-fg-3">{fmtMoney(s.value_original, { currency: s.currency })}</div>}{isPartial(account) && <div className="text-[11px] text-fg-3">מתוך שווי מלא {fmtMoney(grossOf(s, account), { currency: s.currency })}</div>}</td>
                   <td>{!superseded && older ? <Delta value={s.value_ils - older.value_ils} size="xs" compact /> : "—"}</td>
                   <td><Badge tone={s.update_type === "correction" ? "gold" : "neutral"}>{superseded ? "הוחלף" : UPDATE_LABEL[s.update_type]}</Badge></td>
                   <td><DataTag kind={s.source === "computed" ? "computed" : s.source === "auto" ? "auto" : s.source === "import" ? "import" : "manual"} compact /></td>
@@ -163,6 +165,8 @@ export default function AccountDetailPage() {
         {!txs.length && <EmptyState icon={<ArrowDownLeft className="h-6 w-6" />} title="אין תנועות רשומות" className="py-8" />}
       </Card>
 
+      {account.category !== "portfolio" && account.category !== "pension" && account.currency === "ILS" && <RecurringRulesCard accountId={account.id} />}
+
       {edit && <AccountDialog open={edit} onOpenChange={setEdit} account={account} />}
       {entry && <ValueEntry mode={entry.mode} target={entry.target} accountId={account.id} onClose={() => setEntry(null)} />}
       <Confirm open={!!del} onOpenChange={(o) => !o && setDel(null)} danger title="מחיקת רשומת שווי" confirmLabel="מחיקה"
@@ -176,16 +180,19 @@ function ValueEntry({ mode, target, accountId, onClose }: { mode: "update" | "co
   const w = useWealth();
   const account = w.data.accounts.find((a) => a.id === accountId)!;
   const [date, setDate] = React.useState(target?.valuation_date ?? w.today);
-  const [value, setValue] = React.useState(target ? String(target.value_original) : "");
+  const partial = isPartial(account);
+  // For a partially held asset the user types the FULL market value; the household's share is stored.
+  const [value, setValue] = React.useState(target ? String(partial ? grossOf(target, account) : target.value_original) : "");
   const [notes, setNotes] = React.useState("");
   const fx = account.currency === "ILS" ? 1 : fxRateAt(w.data.fx_rates, account.currency, date, w.data.settings.fx_source)?.rate ?? null;
-  const v = parseAmount(value);
+  const typed = parseAmount(value);
+  const v = typed === null ? null : partial ? shareOf(typed, account) : typed;
   const future = daysBetween(w.today, date) > 0;
   const save = async () => {
     if (v === null || fx === null || future) return;
     const snap: ValuationSnapshot = {
       id: uid(), household_id: w.data.household.id, account_id: accountId, valuation_date: date, entered_at: new Date().toISOString(), currency: account.currency,
-      value_original: v, fx_rate: fx, fx_source: account.currency === "ILS" ? "base" : w.data.settings.fx_source, value_ils: Math.round(v * fx * 100) / 100,
+      value_original: v, gross_value_original: partial ? typed : null, fx_rate: fx, fx_source: account.currency === "ILS" ? "base" : w.data.settings.fx_source, value_ils: Math.round(v * fx * 100) / 100,
       cash_ils: null, invested_ils: null, liabilities_ils: null, cash_breakdown: null, source: "manual", update_type: mode === "correction" ? "correction" : "regular",
       supersedes_id: mode === "correction" ? target!.id : null, notes: notes || (mode === "correction" ? "תיקון ערך" : null),
     };
@@ -197,7 +204,8 @@ function ValueEntry({ mode, target, accountId, onClose }: { mode: "update" | "co
       <div className="space-y-4">
         {mode === "correction" && <p className="rounded-xl bg-gold/10 p-3 text-xs text-fg-2">הרשומה המקורית ({fmtMoney(target?.value_ils)}) תישמר ותסומן כ״הוחלפה״. חישובים ישתמשו בערך המתוקן.</p>}
         <Field label="תאריך השווי" error={future ? "לא ניתן להזין שווי לתאריך עתידי" : null}><Input type="date" dir="ltr" value={date} max={w.today} onChange={(e) => setDate(e.target.value)} disabled={mode === "correction"} /></Field>
-        <Field label={`שווי (${account.currency})`} error={fx === null ? `אין שער ${account.currency} לתאריך זה` : null}><Input inputMode="decimal" dir="ltr" className="num text-lg" autoFocus value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+        <Field label={partial ? `שווי שוק מלא של הנכס (${account.currency})` : `שווי (${account.currency})`} hint={partial ? `משק הבית מחזיק ${shareLabel(account.holding_pct)} — השווי שלכם יחושב אוטומטית` : undefined} error={fx === null ? `אין שער ${account.currency} לתאריך זה` : null}><Input inputMode="decimal" dir="ltr" className="num text-lg" autoFocus value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+        {partial && v !== null && <p className="rounded-xl bg-gold/10 p-3 text-sm">החלק שלכם ({Math.round(holdingFrac(account) * 1000) / 10}%): <span className="num font-semibold">{fmtMoney(v, { currency: account.currency })}</span></p>}
         {account.currency !== "ILS" && fx && v !== null && <p className="num text-xs text-fg-3">≈ {fmtMoney(v * fx)} לפי שער {fx.toFixed(4)}</p>}
         <Field label="הערה"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </div>

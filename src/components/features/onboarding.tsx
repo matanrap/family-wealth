@@ -65,7 +65,7 @@ export function Onboarding({ repo, onDone, existing }: { repo: CloudRepository; 
         id: i.id, household_id: hid, name: i.name.trim(), category: i.category, subtype: null, institution: i.institution || null, currency: "ILS", ownership: own(i.owner),
         liquidity: CATEGORY_META[i.category].defaultLiquidity, liquidity_date: null, opened_at: null, closed_at: null, status: "active", include_in_net_worth: true,
         include_in_liquid: !["pension", "study_fund", "real_estate", "vehicle"].includes(i.category), include_in_home_equity: false, planned_monthly_deposit: null,
-        includes_severance: i.category === "pension", portfolio_mode: i.category === "portfolio" ? "simple" : null, cash_target_pct: null, color: null, icon: null, notes: null, sort_order: k, created_at: new Date().toISOString(),
+        includes_severance: i.category === "pension", portfolio_mode: i.category === "portfolio" ? "simple" : null, cash_target_pct: null, holding_pct: 100, color: null, icon: null, notes: null, sort_order: k, created_at: new Date().toISOString(),
       }));
       await repo.upsert("accounts", accounts);
       const snaps: ValuationSnapshot[] = valid.filter((i) => parseAmount(i.value) !== null).map((i) => ({

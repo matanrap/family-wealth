@@ -67,7 +67,7 @@ test("quick update saves a new snapshot and net worth changes", async ({ page, i
   test.skip(isMobile, "desktop flow");
   await enterDemo(page);
   await page.goto("/");
-  await page.evaluate(() => localStorage.removeItem("fw_demo_data_v1"));
+  await page.evaluate(() => localStorage.removeItem("fw_demo_data_v2"));
   await page.reload();
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "עדכון יתרות" }).first().click();

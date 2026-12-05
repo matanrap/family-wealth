@@ -28,7 +28,7 @@ function acc(id: string, p: Partial<Account> & Pick<Account, "name" | "category"
   return {
     id, household_id: H, subtype: null, institution: null, currency: "ILS", ownership: both, liquidity: "immediate", liquidity_date: null, opened_at: null,
     closed_at: null, status: "active", include_in_net_worth: true, include_in_liquid: true, include_in_home_equity: false, planned_monthly_deposit: null,
-    includes_severance: false, portfolio_mode: null, cash_target_pct: null, color: null, icon: null, notes: null, sort_order: 0, created_at: "2024-01-01T00:00:00Z", ...p,
+    includes_severance: false, portfolio_mode: null, cash_target_pct: null, holding_pct: 100, color: null, icon: null, notes: null, sort_order: 0, created_at: "2024-01-01T00:00:00Z", ...p,
   };
 }
 
@@ -56,6 +56,7 @@ export function buildDemoData(today = todayIL()): HouseholdData {
     acc("demo-study-m", { name: "קרן השתלמות – מתן", category: "study_fund", institution: "אלטשולר שחם", ownership: onlyM, liquidity: "future_date", liquidity_date: addDays(today, 41), include_in_liquid: false, sort_order: 11 }),
     acc("demo-study-l", { name: "קרן השתלמות – לירון", category: "study_fund", institution: "מור", ownership: onlyL, liquidity: "future_date", liquidity_date: "2028-09-01", include_in_liquid: false, sort_order: 12 }),
     acc("demo-car", { name: "רכב משפחתי", category: "vehicle", liquidity: "illiquid", include_in_liquid: false, opened_at: monthEnd(months[carMonthIdx]), sort_order: 13 }),
+    acc("demo-apt", { name: "דירה להשקעה – חיפה (שליש)", category: "real_estate", institution: "בשותפות עם אחי", liquidity: "illiquid", include_in_liquid: false, holding_pct: 33.333, sort_order: 15, notes: "1/3 מהדירה. השווי המוצג הוא חלקנו." }),
     acc("demo-crypto", { name: "ארנק קריפטו", category: "crypto", ownership: onlyM, liquidity: "days", opened_at: monthEnd(months[cryptoIdx]), sort_order: 14 }),
   ];
 
@@ -85,6 +86,7 @@ export function buildDemoData(today = todayIL()): HouseholdData {
   let rate = 3.68;
   let shared = 46_000, bm = 8_200, bl = 6_100, usd = 3_000, ibkrUsd = 33_000, meitav = 61_000, gemel = 34_500, penM = 182_000, penL = 139_000, stM = 91_000, stL = 68_500;
   let deposit = 0, car = 0, crypto = 0, loan = 0;
+  let aptGross = 1_890_000, aptCalls = 0;
   const loanRate = 6.0, loanMonths = 60;
   let loanPmt = 0;
 
@@ -110,6 +112,11 @@ export function buildDemoData(today = todayIL()): HouseholdData {
     snap("demo-study-m", date, stM, u); snap("demo-study-l", date, stL, u);
     if (deposit) snap("demo-deposit", date, deposit, u);
     if (car) snap("demo-car", date, car, { ...u, source: "estimate" });
+    aptGross *= 1.0035;
+    if (initial || ++aptCalls % 6 === 0) {
+      const g = Math.round(aptGross / 1000) * 1000, mine = Math.round(g * 0.33333);
+      snap("demo-apt", date, mine, { ...u, gross_value_original: g, source: "estimate", notes: "הערכת שמאי / השוואת עסקאות" });
+    }
   };
   fx.push({ currency: "USD", rate_date: opening, rate, source: "boi", fetched_at: `${opening}T14:00:00Z` }, { currency: "EUR", rate_date: opening, rate: rate * 1.085, source: "boi", fetched_at: `${opening}T14:00:00Z` });
   all(opening, true);
@@ -266,10 +273,10 @@ export function buildDemoData(today = todayIL()): HouseholdData {
   const lbsUnique = lbs.filter((b) => { const k = b.balance_date; if (seen.has(k)) return false; seen.add(k); return true; });
 
   const pension: PensionDetails[] = [
-    { account_id: "demo-pension-m", household_id: H, product_type: "pension", track: "מסלול מניות", base_salary: 27_500, insured_salary: 26_000, employee_pct: 6, employer_pct: 6.5, severance_pct: 8.33, fee_deposit_pct: 1.5, fee_balance_pct: 0.12, insurance_cost: 92, expected_return_pct: 5 },
-    { account_id: "demo-pension-l", household_id: H, product_type: "pension", track: "מסלול לבני 40 ומטה", base_salary: 21_000, insured_salary: 21_000, employee_pct: 6, employer_pct: 6.5, severance_pct: 6, fee_deposit_pct: 1.8, fee_balance_pct: 0.15, insurance_cost: 78, expected_return_pct: 4.8 },
-    { account_id: "demo-study-m", household_id: H, product_type: "study_fund", track: "מסלול מניות", base_salary: 27_500, insured_salary: 15_712, employee_pct: 2.5, employer_pct: 7.5, severance_pct: 0, fee_deposit_pct: 0, fee_balance_pct: 0.55, insurance_cost: 0, expected_return_pct: 5.5 },
-    { account_id: "demo-study-l", household_id: H, product_type: "study_fund", track: "מסלול כללי", base_salary: 21_000, insured_salary: 15_712, employee_pct: 2.5, employer_pct: 7.5, severance_pct: 0, fee_deposit_pct: 0, fee_balance_pct: 0.6, insurance_cost: 0, expected_return_pct: 4.5 },
+    { account_id: "demo-pension-m", household_id: H, product_type: "pension", track: "מסלול מניות", tracks: [{ name: "מסלול מניות", pct: 40 }, { name: "מסלול כללי", pct: 60 }], owner_id: M, auto_contributions: true, auto_start_month: monthOf(today), base_salary: 27_500, insured_salary: 26_000, employee_pct: 6, employer_pct: 6.5, severance_pct: 8.33, fee_deposit_pct: 1.5, fee_balance_pct: 0.12, insurance_cost: 92, expected_return_pct: 5 },
+    { account_id: "demo-pension-l", household_id: H, product_type: "pension", track: "מסלול לבני 40 ומטה", tracks: [{ name: "מסלול לבני 40 ומטה", pct: 100 }], owner_id: L, auto_contributions: true, auto_start_month: monthOf(today), base_salary: 21_000, insured_salary: 21_000, employee_pct: 6, employer_pct: 6.5, severance_pct: 6, fee_deposit_pct: 1.8, fee_balance_pct: 0.15, insurance_cost: 78, expected_return_pct: 4.8 },
+    { account_id: "demo-study-m", household_id: H, product_type: "study_fund", track: "מסלול מניות", tracks: [{ name: "מסלול מניות", pct: 70 }, { name: "מסלול S&P 500", pct: 30 }], owner_id: M, auto_contributions: true, auto_start_month: monthOf(today), base_salary: 27_500, insured_salary: 15_712, employee_pct: 2.5, employer_pct: 7.5, severance_pct: 0, fee_deposit_pct: 0, fee_balance_pct: 0.55, insurance_cost: 0, expected_return_pct: 5.5 },
+    { account_id: "demo-study-l", household_id: H, product_type: "study_fund", track: "מסלול כללי", tracks: [{ name: "מסלול כללי", pct: 100 }], owner_id: L, auto_contributions: true, auto_start_month: monthOf(today), base_salary: 21_000, insured_salary: 15_712, employee_pct: 2.5, employer_pct: 7.5, severance_pct: 0, fee_deposit_pct: 0, fee_balance_pct: 0.6, insurance_cost: 0, expected_return_pct: 4.5 },
   ];
 
   const goals: Goal[] = [
@@ -299,7 +306,14 @@ export function buildDemoData(today = todayIL()): HouseholdData {
       { date: "2025-01-01", rate: 4.5, source: "boi" }, { date: "2025-11-27", rate: 4.25, source: "boi" }, { date: "2026-01-08", rate: 4, source: "boi" },
       { date: "2026-05-28", rate: 3.75, source: "boi" }, { date: "2026-07-09", rate: 3.5, source: "boi" }, { date: "2026-09-03", rate: 3.25, source: "boi" },
     ],
-    monthly_records: records, pension_details: pension, pension_contributions: contribs, goals, goal_allocations: allocs, scenarios: [],
+    monthly_records: records, pension_details: pension, pension_contributions: contribs, salary_profiles: [
+      { id: "demo-sal-m-1", household_id: H, owner_id: M, gross_monthly: 26_500, effective_from: `${Number(today.slice(0, 4)) - 1}-01`, notes: null, created_at: `${today}T08:00:00Z` },
+      { id: "demo-sal-m-2", household_id: H, owner_id: M, gross_monthly: 27_500, effective_from: `${today.slice(0, 4)}-01`, notes: "העלאה שנתית", created_at: `${today}T08:00:00Z` },
+      { id: "demo-sal-l-1", household_id: H, owner_id: L, gross_monthly: 21_000, effective_from: `${Number(today.slice(0, 4)) - 1}-01`, notes: null, created_at: `${today}T08:00:00Z` },
+    ],
+    recurring_rules: [
+      { id: "demo-rr-deposit", household_id: H, name: "חיסכון לילדים", account_id: "demo-deposit", source_account_id: "demo-bank-shared", amount: 1_000, day_of_month: 15, start_month: monthOf(today), end_month: null, update_balance: true, active: true, notes: null, created_at: `${today}T08:00:00Z` },
+    ], goals, goal_allocations: allocs, scenarios: [],
     settings: {
       household_id: H, theme: "dark", reduced_motion: "system", fx_source: "boi", prime_spread: 1.5, monthly_expenses_estimate: null, inflation_pct: 2.5,
       alerts: { stale_days: 45, large_change_pct: 10, cash_drift_pct: 5, backup_days: 30, liquidity_soon_days: 60 }, watchlist: ["demo-sec-teva", "demo-sec-msft"],

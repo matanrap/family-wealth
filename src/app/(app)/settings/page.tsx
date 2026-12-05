@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Settings, Palette, Bell, DatabaseBackup, PlugZap, Users, ScrollText, Download, Upload, Lock, ShieldCheck, Mail, CheckCircle2, AlertTriangle, XCircle, Clock, RefreshCcw, FlaskConical, Activity } from "lucide-react";
+import { Settings, Palette, Bell, DatabaseBackup, PlugZap, Users, ScrollText, Download, Upload, Lock, ShieldCheck, Mail, CheckCircle2, AlertTriangle, XCircle, Clock, RefreshCcw, FlaskConical, Activity, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useWealth } from "@/components/providers/store";
 import { useTheme, useMotion } from "@/components/providers/motion";
@@ -9,12 +9,13 @@ import { Card, CardHeader, PageHeader, Button, Field, Input, Select, Switch, Seg
 import { Modal, Confirm } from "@/components/ui/dialog";
 import { makeBackup, parseBackup, download, encryptBackup, decryptBackup } from "@/lib/data/backup";
 import { LocalRepository } from "@/lib/data/local-repo";
+import { SalaryCard, RecurringRulesCard } from "@/components/features/automation-settings";
 import { daysBetween } from "@/lib/utils/dates";
 import { cn, fmtDateTime, fmtNumber, parseAmount } from "@/lib/utils/format";
 import type { HouseholdData, Settings as SettingsT } from "@/lib/domain/types";
 
 const TABS = [
-  { k: "general", l: "כללי", icon: Settings }, { k: "appearance", l: "מראה ותנועה", icon: Palette }, { k: "alerts", l: "התראות", icon: Bell },
+  { k: "general", l: "כללי", icon: Settings }, { k: "salary", l: "שכר והפקדות קבועות", icon: Wallet }, { k: "appearance", l: "מראה ותנועה", icon: Palette }, { k: "alerts", l: "התראות", icon: Bell },
   { k: "backup", l: "גיבוי ושחזור", icon: DatabaseBackup }, { k: "data", l: "נתונים ואינטגרציות", icon: PlugZap }, { k: "security", l: "משק בית ואבטחה", icon: Users },
   { k: "audit", l: "יומן פעולות", icon: ScrollText },
 ] as const;
@@ -42,6 +43,7 @@ function SettingsInner() {
         </nav>
         <div className="min-w-0 space-y-5">
           {tab === "general" && <General />}
+          {tab === "salary" && <><SalaryCard /><RecurringRulesCard /></>}
           {tab === "appearance" && <Appearance />}
           {tab === "alerts" && <Alerts />}
           {tab === "backup" && <Backup />}

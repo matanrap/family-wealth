@@ -51,7 +51,7 @@ export class CloudRepository implements Repository {
     if (!hid) throw new Error("no-household");
     const sb = this.sb;
     const byH = (t: string) => sb.from(t).select("*").eq("household_id", hid);
-    const [household, owners, accounts, snapshots, transactions, liabilities, lbs, holdings, cash, monthly, pension, contribs, goals, allocs, scenarios, settingsRow, audit, watch] = await Promise.all([
+    const [household, owners, accounts, snapshots, transactions, liabilities, lbs, holdings, cash, monthly, pension, contribs, goals, allocs, scenarios, settingsRow, audit, watch, salaries, rules] = await Promise.all([
       sb.from("households").select("*").eq("id", hid).single(),
       all(byH("owners").order("sort_order")), all(byH("accounts").order("sort_order")), all(byH("valuation_snapshots").order("valuation_date")),
       all(byH("transactions").order("date")), all(byH("liabilities")), all(byH("liability_balances").order("balance_date")), all(byH("holdings")),
@@ -59,6 +59,7 @@ export class CloudRepository implements Repository {
       all(byH("financial_goals")), all(byH("goal_allocations")), all(byH("forecast_scenarios")), sb.from("user_settings").select("settings").eq("household_id", hid).maybeSingle(),
       all(sb.from("audit_logs").select("*").eq("household_id", hid).order("at", { ascending: false }).limit(200)),
       all(byH("watchlists")),
+      all(byH("salary_profiles").order("effective_from")), all(byH("recurring_rules").order("created_at")),
     ]);
     const secIds = [...new Set([...(holdings as Holding[]).map((h) => h.security_id), ...(watch as { security_id: string }[]).map((w) => w.security_id), ...(transactions as Transaction[]).map((t) => t.security_id).filter(Boolean) as string[]])];
     const currencies = [...new Set([...(accounts as { currency: string }[]).map((a) => a.currency), "USD", "EUR", "GBP"])].filter((c) => c !== "ILS");
@@ -77,7 +78,7 @@ export class CloudRepository implements Repository {
       household: household.data,
       owners, accounts, snapshots, transactions, liabilities, liability_balances: lbs, securities, holdings, cash_balances: cash,
       prices, price_history: history, fx_rates: fx, interest_rates: rates, monthly_records: monthly, pension_details: pension,
-      pension_contributions: contribs, goals, goal_allocations: allocs, scenarios, settings,
+      pension_contributions: contribs, salary_profiles: salaries, recurring_rules: rules, goals, goal_allocations: allocs, scenarios, settings,
       audit: (audit as { id: number; household_id: string; at: string; actor: string; action: string; entity: string; entity_id: string; summary: string }[]).map((a) => ({ ...a, id: String(a.id) })),
     } as HouseholdData);
   }
@@ -165,7 +166,7 @@ export class CloudRepository implements Repository {
 
   async restore(data: HouseholdData) {
     // Insert in dependency order; ids are preserved so a re-import does not create duplicates (upsert by id).
-    const order: Collection[] = ["owners", "accounts", "liabilities", "liability_balances", "transactions", "holdings", "cash_balances", "monthly_records", "pension_details", "pension_contributions", "goals", "goal_allocations", "scenarios"];
+    const order: Collection[] = ["owners", "salary_profiles", "accounts", "recurring_rules", "liabilities", "liability_balances", "transactions", "holdings", "cash_balances", "monthly_records", "pension_details", "pension_contributions", "goals", "goal_allocations", "scenarios"];
     const hid = this.householdId!;
     const ownerMap = new Map<string, string>();
     const existingOwners = await all(this.sb.from("owners").select("*").eq("household_id", hid));

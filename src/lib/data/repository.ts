@@ -3,7 +3,8 @@ import type { CashBalance, HouseholdData, Holding, LiabilityBalance, Security, S
 /** Collections of HouseholdData that can be written generically. */
 export type Collection =
   | "owners" | "accounts" | "liabilities" | "liability_balances" | "transactions" | "holdings" | "cash_balances"
-  | "monthly_records" | "pension_details" | "pension_contributions" | "goals" | "goal_allocations" | "scenarios";
+  | "monthly_records" | "pension_details" | "pension_contributions" | "goals" | "goal_allocations" | "scenarios"
+  | "salary_profiles" | "recurring_rules";
 
 /** Database table and primary key for each collection. */
 export const TABLES: Record<Collection, { table: string; pk: string }> = {
@@ -20,6 +21,8 @@ export const TABLES: Record<Collection, { table: string; pk: string }> = {
   goals: { table: "financial_goals", pk: "id" },
   goal_allocations: { table: "goal_allocations", pk: "id" },
   scenarios: { table: "forecast_scenarios", pk: "id" },
+  salary_profiles: { table: "salary_profiles", pk: "id" },
+  recurring_rules: { table: "recurring_rules", pk: "id" },
 };
 
 export interface MarketSnapshot {

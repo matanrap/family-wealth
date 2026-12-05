@@ -59,11 +59,19 @@ export function flowSign(tx: Transaction, accountId: ID): number {
   }
 }
 
-/** Pension contributions (actual) as flows into the pension account, dated at month end. */
+/**
+ * Contributions that really happened: "actual" ones, plus "auto" ones (generated from
+ * salary) for months that have no actual record. "expected" never counts.
+ */
+export function bookedContributions(contribs: PensionContribution[]): PensionContribution[] {
+  const actual = new Set(contribs.filter((c) => c.kind === "actual").map((c) => `${c.account_id}|${c.month}`));
+  return contribs.filter((c) => c.kind === "actual" || (c.kind === "auto" && !actual.has(`${c.account_id}|${c.month}`)));
+}
+
+/** Booked pension contributions as flows into the pension account, dated at month end. */
 export function contributionFlows(contribs: PensionContribution[]): Transaction[] {
   const out: Transaction[] = [];
-  for (const c of contribs) {
-    if (c.kind !== "actual") continue;
+  for (const c of bookedContributions(contribs)) {
     const total = D(c.employee).plus(c.employer).plus(c.severance).toNumber();
     if (total === 0) continue;
     out.push({

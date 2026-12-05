@@ -73,17 +73,38 @@ export function Badge({ tone, className, ...p }: React.HTMLAttributes<HTMLSpanEl
 }
 
 /* --------------------------------------------------------------- Inputs */
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input
-    ref={ref}
-    className={cn(
-      "h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-fg-3 transition-all duration-200",
-      "hover:border-line-strong focus:border-primary focus:bg-surface focus:shadow-[0_0_0_4px_var(--primary-soft)] outline-none",
-      className,
-    )}
-    {...p}
-  />
-));
+const toNum = (v: unknown): number | null => {
+  if (v === null || v === undefined) return null;
+  const c = String(v).replace(/[,\s₪$€£%]/g, "").replace("−", "-");
+  if (c === "" || c === "-" || c === ".") return null;
+  const n = Number(c);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Text input. Decimal fields (inputMode="decimal") keep the user's draft text while
+ * it still means the same number, so typing "7." or "0.0" or "-" isn't wiped out
+ * by a parent that stores a number.
+ */
+export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, onChange, value, ...p }, ref) => {
+  const decimal = p.inputMode === "decimal" && value !== undefined;
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const shown = decimal && draft !== null && toNum(draft) === toNum(value) ? draft : value;
+  return (
+    <input
+      {...p}
+      ref={ref}
+      className={cn(
+        "h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-fg-3 transition-all duration-200",
+        "hover:border-line-strong focus:border-primary focus:bg-surface focus:shadow-[0_0_0_4px_var(--primary-soft)] outline-none",
+        className,
+      )}
+      value={shown}
+      onChange={(e) => { if (decimal) setDraft(e.target.value); onChange?.(e); }}
+      onBlur={(e) => { if (decimal) setDraft(null); p.onBlur?.(e); }}
+    />
+  );
+});
 Input.displayName = "Input";
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...p }, ref) => (

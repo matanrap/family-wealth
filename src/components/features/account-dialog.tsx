@@ -2,7 +2,7 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import type { Account, AccountCategory, Liquidity, Ownership } from "@/lib/domain/types";
-import { CATEGORY_META, CATEGORY_ORDER, LIQUIDITY_META, CURRENCY_META } from "@/lib/domain/meta";
+import { CATEGORY_META, CATEGORY_ORDER, LIQUIDITY_META, CURRENCY_META, isPartial, shareOf, shareLabel } from "@/lib/domain/meta";
 import { useWealth } from "@/components/providers/store";
 import { Modal } from "@/components/ui/dialog";
 import { Button, Field, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
@@ -23,7 +23,7 @@ export function AccountDialog({ open, onOpenChange, initialCategory, account }: 
       ownership: owners.length >= 2 ? [{ owner_id: owners[0].id, pct: 50 }, { owner_id: owners[1].id, pct: 50 }] : owners.map((o) => ({ owner_id: o.id, pct: 100 / owners.length })),
       liquidity: CATEGORY_META[cat].defaultLiquidity, liquidity_date: null, opened_at: null, closed_at: null, status: "active", include_in_net_worth: true,
       include_in_liquid: !["pension", "study_fund", "real_estate", "vehicle"].includes(cat), include_in_home_equity: false, planned_monthly_deposit: null,
-      includes_severance: cat === "pension", portfolio_mode: cat === "portfolio" ? "simple" : null, cash_target_pct: null, color: null, icon: null, notes: null,
+      includes_severance: cat === "pension", portfolio_mode: cat === "portfolio" ? "simple" : null, cash_target_pct: null, holding_pct: 100, color: null, icon: null, notes: null,
       sort_order: w.data.accounts.length + 1, created_at: new Date().toISOString(),
     };
   }, [initialCategory, owners, w.data.household.id, w.data.accounts.length]);
@@ -52,13 +52,14 @@ export function AccountDialog({ open, onOpenChange, initialCategory, account }: 
     const toSave = { ...a, opened_at: a.opened_at || (!isEdit && initValue ? initDate : a.opened_at) };
     const ok = await w.actions.upsert("accounts", [toSave], isEdit ? "הנכס עודכן" : "הנכס נוסף בהצלחה");
     if (ok && !isEdit && initValue) {
-      const v = parseAmount(initValue);
+      const typed = parseAmount(initValue);
+      const v = typed === null ? null : isPartial(a) ? shareOf(typed, a) : typed;
       if (v !== null) {
         const fx = a.currency === "ILS" ? 1 : fxRateAt(w.data.fx_rates, a.currency, initDate, w.data.settings.fx_source)?.rate ?? null;
         if (fx === null) toast.warning("לא נמצא שער מטבע — יש להזין את השווי ההתחלתי במסך עדכון היתרות");
         else await w.actions.saveBatch([{
           id: uid(), household_id: a.household_id, account_id: a.id, valuation_date: initDate, entered_at: new Date().toISOString(), currency: a.currency,
-          value_original: v, fx_rate: fx, fx_source: a.currency === "ILS" ? "base" : w.data.settings.fx_source, value_ils: Math.round(v * fx * 100) / 100,
+          value_original: v, gross_value_original: isPartial(a) ? typed : null, fx_rate: fx, fx_source: a.currency === "ILS" ? "base" : w.data.settings.fx_source, value_ils: Math.round(v * fx * 100) / 100,
           cash_ils: a.category === "portfolio" ? 0 : null, invested_ils: a.category === "portfolio" ? Math.round(v * fx * 100) / 100 : null, liabilities_ils: a.category === "portfolio" ? 0 : null,
           cash_breakdown: null, source: "manual", update_type: "initial", supersedes_id: null, notes: "שווי התחלתי",
         }], [], []);
@@ -114,6 +115,18 @@ export function AccountDialog({ open, onOpenChange, initialCategory, account }: 
               </Field>
             </div>
           )}
+          {(["real_estate", "vehicle", "business", "other"].includes(a.category) || isPartial(a)) && (
+            <div className="sm:col-span-2">
+              <Field label="איזה חלק מהנכס שייך למשק הבית?" hint={isEdit && w.data.snapshots.some((x) => x.account_id === a.id) ? "שינוי יחול על עדכוני שווי מכאן והלאה; ההיסטוריה נשמרת כפי שהיא" : "למשל דירה שנקנתה עם שותף — מזינים את שווי השוק המלא, והמערכת סופרת רק את החלק שלכם"}>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[[100, "כולו"], [50, "½"], [33.333, "⅓"], [25, "¼"]].map(([v, l]) => (
+                    <button key={String(v)} type="button" onClick={() => set("holding_pct", v as number)} className={cn("h-9 rounded-xl border px-3 text-sm transition", Math.abs(a.holding_pct - (v as number)) < 0.01 ? "border-gold bg-gold/15 text-gold" : "border-line hover:border-line-strong")}>{l}</button>
+                  ))}
+                  <div className="relative w-28"><Input inputMode="decimal" dir="ltr" aria-label="אחוז החזקה" className="num h-9 pl-7" value={a.holding_pct} onChange={(e) => { const n = parseAmount(e.target.value); if (n !== null && n > 0 && n <= 100) set("holding_pct", n); }} /><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-3">%</span></div>
+                </div>
+              </Field>
+            </div>
+          )}
           <Field label="רמת נזילות">
             <Select value={a.liquidity} onChange={(e) => set("liquidity", e.target.value as Liquidity)}>
               {Object.entries(LIQUIDITY_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
@@ -138,7 +151,7 @@ export function AccountDialog({ open, onOpenChange, initialCategory, account }: 
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface-2/40 p-4">
             <div className="mb-3 text-sm font-medium text-fg">שווי התחלתי (אופציונלי)</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={`שווי ב-${a.currency}`}><Input inputMode="decimal" value={initValue} onChange={(e) => setInitValue(e.target.value)} placeholder="0" /></Field>
+              <Field label={isPartial(a) ? `שווי שוק מלא של הנכס (${a.currency})` : `שווי ב-${a.currency}`} hint={isPartial(a) && parseAmount(initValue) !== null ? `החלק שלכם (${shareLabel(a.holding_pct)}): ${shareOf(parseAmount(initValue)!, a).toLocaleString("he-IL")}` : undefined}><Input inputMode="decimal" value={initValue} onChange={(e) => setInitValue(e.target.value)} placeholder="0" /></Field>
               <Field label="תאריך השווי"><Input type="date" value={initDate} max={w.today} onChange={(e) => setInitDate(e.target.value)} /></Field>
             </div>
           </div>

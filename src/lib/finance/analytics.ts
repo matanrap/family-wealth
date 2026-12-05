@@ -167,7 +167,7 @@ export function buildInsights(data: HouseholdData, index: SnapshotIndex, k: Kpis
   for (const pd of data.pension_details) {
     const acc = data.accounts.find((x) => x.id === pd.account_id);
     if (!acc || acc.status !== "active" || !pd.insured_salary) continue;
-    const got = data.pension_contributions.some((c) => c.account_id === acc.id && c.month === prevM && c.kind === "actual");
+    const got = data.pension_contributions.some((c) => c.account_id === acc.id && c.month === prevM && (c.kind === "actual" || c.kind === "auto"));
     if (!got) out.push({ id: `contrib-${acc.id}`, level: "info", title: "הפקדה צפויה לא נרשמה", body: `לא נרשמה הפקדה ל${acc.name} עבור ${prevM}.`, href: "/pension" });
   }
   for (const l of data.liabilities) {
