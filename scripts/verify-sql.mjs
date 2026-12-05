@@ -2,6 +2,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import fs from "node:fs";
+import crypto from "node:crypto";
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`
@@ -64,4 +65,17 @@ check((await db.query(`select count(*)::int c from public.exchange_rates`)).rows
 denied = false;
 try { await as(A, `insert into public.exchange_rates(currency,rate_date,rate,source) values ('EUR','2026-12-04',3.5,'boi')`); } catch { denied = true; }
 check(denied, "users cannot write market data");
+// Partner invitation: token hashed in Node (as the invite route does) must be accepted by the DB.
+const C = "33333333-3333-3333-3333-333333333333";
+await db.exec(`insert into auth.users values ('${C}','partner@x.com');`);
+const tok = crypto.randomBytes(32).toString("base64url");
+await db.query(`insert into public.household_invitations(household_id,email,token_hash,invited_by) values ($1,'partner@x.com',$2,$3)`, [ha, crypto.createHash("sha256").update(tok).digest("hex"), A]);
+denied = false;
+try { await as(B, `select public.accept_invitation($1)`, [tok]); } catch { denied = true; }
+check(denied, "invitation cannot be used by a different email");
+await as(C, `select public.accept_invitation($1)`, [tok]);
+check((await as(C, `select * from public.accounts where household_id = $1`, [ha])).rows.length >= 1, "invited partner joins and sees the household");
+denied = false;
+try { await as(C, `select public.accept_invitation($1)`, [tok]); } catch { denied = true; }
+check(denied, "invitation is single-use");
 console.log("ALL SQL CHECKS PASSED");

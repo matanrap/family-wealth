@@ -10,6 +10,7 @@ Supabase (Postgres + Auth + RLS), Vercel. Unit tests use Vitest; E2E uses Playwr
 - `npm test` — Vitest unit tests (financial engine, market layer)
 - `npm run verify:sql` — runs all migrations in PGlite (with no extra grants, like a new Supabase project) and checks RLS/RPC rules
 - `node scripts/live-security-check.mjs` — the same checks against the live Supabase with two temporary users (cleans up after itself)
+- `node scripts/live-e2e.mjs [outDir] [--resume]` and `node scripts/live-auth-check.mjs` — browser checks of the live site: onboarding, password reset and partner invite. All `live-*` scripts need `NODE_USE_ENV_PROXY=1` and a Supabase access token for api.supabase.com
 - `npm run build && npm run e2e` — Playwright against the production build, in demo mode
 - `node scripts/shot-all.mjs <outDir> [dark|light] [width] [paths]` — screenshot pages (demo mode)
 
@@ -41,6 +42,12 @@ In the cloud dev container Node's fetch needs `NODE_USE_ENV_PROXY=1` to reach bo
 7. **Demo mode is fully separate** (cookie `fw_demo=1` + localStorage). It never touches Supabase.
 8. **Permissions are enforced in the DB** (`is_household_member`) and re-checked in API routes (`requireMember`). Never rely on UI checks.
 9. No paid services, plan upgrades or unofficial scraping without explicit approval from the owner.
+
+## Supabase gotchas (learned on the live project)
+- New projects don't grant API roles access to tables created in SQL; migration 0003 grants them explicitly.
+- pgcrypto lives in the `extensions` schema. Use built-in `sha256()` or schema-qualify.
+- The built-in mailer only sends to team addresses, so partner invites are one-time links (`/api/household/invite`).
+- Admin-generated links use the implicit flow (session in the URL hash); `/auth/accept` handles that.
 
 ## Conventions
 - Money is in ILS unless stated otherwise. `fx_rate` means ILS per 1 unit of the currency. ILA (agorot) has `price_divisor = 100`.
