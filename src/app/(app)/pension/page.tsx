@@ -190,7 +190,7 @@ function ContributionDialog({ account, onClose }: { account: Account; onClose: (
 function DetailsDialog({ account, onClose }: { account: Account; onClose: () => void }) {
   const w = useWealth();
   const cur = w.live.pension_details.find((p) => p.account_id === account.id);
-  const [d, setD] = React.useState<PensionDetails>(cur ?? { account_id: account.id, household_id: w.live.household.id, product_type: account.category === "study_fund" ? "study_fund" : "pension", track: null, tracks: [], owner_id: null, auto_contributions: false, auto_start_month: null, base_salary: null, insured_salary: null, employee_pct: null, employer_pct: null, severance_pct: null, fee_deposit_pct: null, fee_balance_pct: null, insurance_cost: null, expected_return_pct: null });
+  const [d, setD] = React.useState<PensionDetails>(cur ?? { account_id: account.id, household_id: w.live.household.id, product_type: account.category === "study_fund" ? "study_fund" : "pension", track: null, tracks: [], owner_id: null, auto_contributions: false, auto_start_month: null, auto_deposit_day: 10, base_salary: null, insured_salary: null, employee_pct: null, employer_pct: null, severance_pct: null, fee_deposit_pct: null, fee_balance_pct: null, insurance_cost: null, expected_return_pct: null });
   const num = (k: keyof PensionDetails) => ({ value: d[k] === null || d[k] === undefined ? "" : String(d[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: parseAmount(e.target.value) }), inputMode: "decimal" as const, dir: "ltr", className: "num" });
   const tracks = d.tracks?.length ? d.tracks : d.track ? [{ name: d.track, pct: 100 }] : [];
   const setTracks = (t: PensionTrack[]) => setD({ ...d, tracks: t, track: t.length ? t.map((x) => (t.length > 1 ? `${x.name} ${x.pct}%` : x.name)).join(" / ") : null });
@@ -244,13 +244,14 @@ function DetailsDialog({ account, onClose }: { account: Account; onClose: () => 
 
         <div className="rounded-2xl border border-primary/25 bg-primary-soft/40 p-4">
           <div className="flex items-start justify-between gap-3">
-            <div><div className="flex items-center gap-2 text-sm font-medium"><Bot className="h-4 w-4 text-primary" />הפקדות אוטומטיות לפי שכר</div><div className="mt-1 text-xs text-fg-3">בכל חודש תיווצר הפקדה (עובד, מעסיק ופיצויים) לפי השכר והאחוזים, והיתרה תתעדכן בהערכה עד הדוח הבא מהקרן.</div></div>
+            <div><div className="flex items-center gap-2 text-sm font-medium"><Bot className="h-4 w-4 text-primary" />הפקדות אוטומטיות לפי שכר</div><div className="mt-1 text-xs text-fg-3">משכורת כל חודש מופקדת ביום שנבחר בחודש שאחריו (ברירת מחדל: ה-10). ההפקדה (עובד, מעסיק ופיצויים) מחושבת מהשכר והאחוזים, והיתרה מתעדכנת בהערכה עד הדוח הבא מהקרן.</div></div>
             <Switch checked={d.auto_contributions} onChange={(v) => setD({ ...d, auto_contributions: v, auto_start_month: d.auto_start_month ?? monthOf(w.today) })} label="" />
           </div>
           {d.auto_contributions && (
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <Field label="השכר של"><Select value={d.owner_id ?? ""} onChange={(e) => setD({ ...d, owner_id: e.target.value || null })}><option value="">בחירה…</option>{w.live.owners.map((o) => <option key={o.id} value={o.id}>{o.display_name}</option>)}</Select></Field>
-              <Field label="החל מחודש"><Input type="month" dir="ltr" value={d.auto_start_month ?? ""} onChange={(e) => setD({ ...d, auto_start_month: e.target.value || null })} /></Field>
+              <Field label="החל ממשכורת חודש"><Input type="month" dir="ltr" value={d.auto_start_month ?? ""} onChange={(e) => setD({ ...d, auto_start_month: e.target.value || null })} /></Field>
+              <Field label="יום ההפקדה בחודש שאחרי" hint="בדרך כלל עד ה-15; ברירת מחדל 10"><Input inputMode="numeric" dir="ltr" className="num" value={d.auto_deposit_day ?? 10} onChange={(e) => setD({ ...d, auto_deposit_day: Math.min(28, Math.max(1, parseInt(e.target.value) || 10)) })} /></Field>
               <div className="rounded-xl bg-surface-2/70 p-3 text-xs">
                 {salaryOf === null ? <span className="text-gold">לא הוגדר שכר. מגדירים אותו ב<a href="/settings?tab=salary" className="underline">הגדרות ← שכר והפקדות קבועות</a></span> : preview && (
                   <><div className="text-fg-3">שכר <span className="num">{fmtMoney(salaryOf)}</span> → הפקדה חודשית</div><div className="num mt-1 text-base font-semibold">{fmtMoney(preview.employee + preview.employer + preview.severance)}</div><div className="num text-fg-3">עובד {fmtMoney(preview.employee)} · מעסיק {fmtMoney(preview.employer)} · פיצויים {fmtMoney(preview.severance)}</div></>

@@ -98,15 +98,18 @@ test("decimal input keeps a trailing point and salary drives the pension preview
   await page.goto("/settings?tab=salary");
   await page.evaluate(() => localStorage.removeItem("fw_demo_data_v2"));
   await page.reload();
-  await expect(page.getByText("שכר חודשי")).toBeVisible();
-  await page.getByRole("button", { name: "עדכון שכר" }).first().click();
+  await expect(page.getByText("שכר והפקדות פנסיוניות")).toBeVisible();
+  await page.getByRole("button", { name: "עדכון שכר" }).nth(1).click(); // Liron: 6% / 6.5% / 6% in the demo
   const salary = page.getByLabel("שכר ברוטו");
   await salary.fill("");
   await salary.pressSequentially("30000.");
   await expect(salary).toHaveValue("30000.");
   await salary.pressSequentially("5");
   await expect(salary).toHaveValue("30000.5");
-  await page.getByRole("button", { name: "שמירה" }).click();
+  // Israeli defaults: pension 6% + 6.5% + 6% = 18.5%; study fund 2.5% + 7.5% capped at ₪15,712
+  await expect(page.getByTestId("preview-pension")).toContainText("5,550");
+  await expect(page.getByTestId("preview-study")).toContainText("1,571");
+  await page.getByRole("button", { name: "שמירה", exact: true }).click();
   await expect(page.getByText("₪30,001").or(page.getByText("₪30,000.5")).first()).toBeVisible();
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planAutomation, contributionFor, currentSalary, detUuid } from "@/lib/finance/automation";
+import { planAutomation, depositDate, contributionFor, currentSalary, detUuid } from "@/lib/finance/automation";
 import { grossOf, holdingFrac, isPartial, shareOf, shareLabel } from "@/lib/domain/meta";
 import { buildIndex, accountValueAt } from "@/lib/finance/valuation";
 import { periodPerformance } from "@/lib/finance/returns";
@@ -9,7 +9,7 @@ import type { PensionDetails, RecurringRule, SalaryProfile } from "@/lib/domain/
 import { account, emptyData, OWNERS, snap } from "./fixtures";
 
 const pension = (account_id: string, p: Partial<PensionDetails> = {}): PensionDetails => ({
-  account_id, household_id: "h1", product_type: "pension", track: null, tracks: [], owner_id: OWNERS.matan, auto_contributions: true, auto_start_month: "2026-09",
+  account_id, household_id: "h1", product_type: "pension", track: null, tracks: [], owner_id: OWNERS.matan, auto_contributions: true, auto_start_month: "2026-09", auto_deposit_day: 10,
   base_salary: null, insured_salary: null, employee_pct: 6, employer_pct: 6.5, severance_pct: 8.33, fee_deposit_pct: null, fee_balance_pct: null, insurance_cost: null, expected_return_pct: null, ...p,
 });
 const salary = (owner_id: string, gross_monthly: number, effective_from: string): SalaryProfile => ({ id: detUuid(`${owner_id}${effective_from}`), household_id: "h1", owner_id, gross_monthly, effective_from, notes: null, created_at: "2026-01-01T00:00:00Z" });
@@ -58,9 +58,13 @@ describe("automatic pension contributions from salary", () => {
     expect(plan.contributions[0]).toMatchObject({ employee: 1200, employer: 1300, severance: 1666, kind: "auto" });
     expect(plan.snapshots.map((s) => s.value_ils)).toEqual([104_166, 108_332]);
     expect(plan.snapshots.every((s) => s.source === "estimate" && s.update_type === "auto_deposit")).toBe(true);
+    // salary month X is deposited on the 10th of month X+1
+    expect(plan.snapshots.map((s) => s.valuation_date)).toEqual(["2026-10-10", "2026-11-10"]);
+    expect(planAutomation(d, "2026-11-09").contributions.map((c) => c.month)).toEqual(["2026-09"]);
+    expect(depositDate("2026-12", 10)).toBe("2027-01-10");
     // contributions are flows → estimated growth is not counted as investment return
     d.pension_contributions.push(...plan.contributions); d.snapshots.push(...plan.snapshots);
-    expect(periodPerformance(p, "2026-08-31", "2026-10-31", buildIndex(d), allFlows(d)).gain).toBeCloseTo(0, 2);
+    expect(periodPerformance(p, "2026-08-31", "2026-11-10", buildIndex(d), allFlows(d)).gain).toBeCloseTo(0, 2);
     // second run: nothing new
     const again = planAutomation(d, "2026-11-15");
     expect(again.contributions.length + again.snapshots.length).toBe(0);
@@ -69,13 +73,13 @@ describe("automatic pension contributions from salary", () => {
     const d = emptyData();
     const p = account({ name: "פנסיה", category: "pension" });
     d.accounts.push(p);
-    d.snapshots.push(snap(p.id, "2026-08-31", 100_000), snap(p.id, "2026-10-31", 109_000));
+    d.snapshots.push(snap(p.id, "2026-08-31", 100_000), snap(p.id, "2026-11-12", 109_000));
     d.pension_details.push(pension(p.id));
     d.salary_profiles.push(salary(OWNERS.matan, 20_000, "2026-01"));
     d.pension_contributions.push({ id: "x", household_id: "h1", account_id: p.id, month: "2026-09", salary: 20_000, employee: 1200, employer: 1300, severance: 1666, kind: "actual", notes: null });
     const plan = planAutomation(d, "2026-11-15");
     expect(plan.contributions.map((c) => c.month)).toEqual(["2026-10"]);
-    expect(plan.snapshots).toHaveLength(0); // Oct 31 has a real statement already
+    expect(plan.snapshots).toHaveLength(0); // a real statement from Nov 12 already covers the Nov 10 deposit
   });
   it("never invents a balance for an account with no history", () => {
     const d = emptyData();

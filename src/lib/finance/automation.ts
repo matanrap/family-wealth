@@ -1,11 +1,12 @@
 import type { Account, HouseholdData, ID, ISODate, Month, PensionContribution, PensionDetails, RecurringRule, SalaryProfile, Transaction, ValuationSnapshot } from "@/lib/domain/types";
-import { monthEnd, monthOf, monthsRange } from "@/lib/utils/dates";
+import { addMonthToMonth, monthOf, monthsRange } from "@/lib/utils/dates";
 
 /**
  * Automatic deposits (pure, no I/O). Shared by demo mode and the cloud client.
  *
- * - Pension / study fund with `auto_contributions`: every completed month gets an
- *   employee / employer / severance contribution computed from the owner's salary.
+ * - Pension / study fund with `auto_contributions`: each salary month gets an employee /
+ *   employer / severance contribution computed from the owner's salary, recorded on the
+ *   deposit day (default the 10th) of the following month.
  * - Recurring rules (standing orders): every month on `day_of_month` a deposit (or a
  *   transfer from `source_account_id`) is recorded.
  * - When the balance should follow, an ESTIMATED snapshot (source "estimate",
@@ -45,6 +46,12 @@ export function currentSalary(profiles: SalaryProfile[], ownerId: ID, month: Mon
 export function contributionFor(d: Pick<PensionDetails, "employee_pct" | "employer_pct" | "severance_pct" | "insured_salary">, salary: number) {
   const base = d.insured_salary && d.insured_salary > 0 ? Math.min(salary, d.insured_salary) : salary;
   return { base, employee: r2((base * (d.employee_pct ?? 0)) / 100), employer: r2((base * (d.employer_pct ?? 0)) / 100), severance: r2((base * (d.severance_pct ?? 0)) / 100) };
+}
+
+/** Salary month `m` is deposited on `day` of the following month (Israeli payroll practice; default the 10th). */
+export function depositDate(m: Month, day: number | null | undefined): ISODate {
+  const dd = Math.min(28, Math.max(1, Number(day) || 10));
+  return `${addMonthToMonth(m, 1)}-${String(dd).padStart(2, "0")}`;
 }
 
 export interface AutomationPlan {
@@ -94,7 +101,7 @@ export function planAutomation(data: HouseholdData, today: ISODate): AutomationP
     const a = accounts.get(d.account_id);
     if (!d.auto_contributions || !d.owner_id || !d.auto_start_month || !a || a.status !== "active") continue;
     for (const m of monthsRange(d.auto_start_month, thisMonth)) {
-      const date = monthEnd(m);
+      const date = depositDate(m, d.auto_deposit_day);
       if (date > today) break;
       if (data.pension_contributions.some((c) => c.account_id === a.id && c.month === m && (c.kind === "actual" || c.kind === "auto"))) continue;
       const salary = currentSalary(data.salary_profiles, d.owner_id, m);

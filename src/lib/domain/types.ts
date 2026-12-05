@@ -387,6 +387,8 @@ export interface PensionDetails {
   owner_id: ID | null;
   auto_contributions: boolean;
   auto_start_month: Month | null;
+  /** Day of the FOLLOWING month on which the salary month's deposit lands (default 10). */
+  auto_deposit_day: number;
   base_salary: number | null;
   insured_salary: number | null;
   employee_pct: number | null;

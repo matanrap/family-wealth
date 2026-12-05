@@ -68,14 +68,21 @@ export function bookedContributions(contribs: PensionContribution[]): PensionCon
   return contribs.filter((c) => c.kind === "actual" || (c.kind === "auto" && !actual.has(`${c.account_id}|${c.month}`)));
 }
 
+/** Automatic contributions land on the deposit day of the month after the salary month (matches automation.depositDate). */
+function autoDate(m: string, day: number | undefined): string {
+  const [y, mo] = m.split("-").map(Number);
+  const n = new Date(Date.UTC(y, mo, 1));
+  return `${n.getUTCFullYear()}-${String(n.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(28, Math.max(1, day ?? 10))).padStart(2, "0")}`;
+}
+
 /** Booked pension contributions as flows into the pension account, dated at month end. */
-export function contributionFlows(contribs: PensionContribution[]): Transaction[] {
+export function contributionFlows(contribs: PensionContribution[], depositDay?: Map<string, number>): Transaction[] {
   const out: Transaction[] = [];
   for (const c of bookedContributions(contribs)) {
     const total = D(c.employee).plus(c.employer).plus(c.severance).toNumber();
     if (total === 0) continue;
     out.push({
-      id: `pc-${c.id}`, household_id: c.household_id, date: monthEnd(c.month), type: "contribution_employer", amount: total, currency: "ILS",
+      id: `pc-${c.id}`, household_id: c.household_id, date: c.kind === "auto" ? autoDate(c.month, depositDay?.get(c.account_id)) : monthEnd(c.month), type: "contribution_employer", amount: total, currency: "ILS",
       fx_rate: 1, amount_ils: total, account_id: c.account_id, source_account_id: null, target_account_id: null, liability_id: null,
       security_id: null, quantity: null, price: null, fee: null, interest_part: null, to_currency: null, to_amount: null, notes: null, created_at: "",
     });
@@ -84,8 +91,8 @@ export function contributionFlows(contribs: PensionContribution[]): Transaction[
 }
 
 /** Every flow the engine uses: recorded transactions + pension contributions. */
-export function allFlows(data: Pick<HouseholdData, "transactions" | "pension_contributions">): Transaction[] {
-  return [...data.transactions, ...contributionFlows(data.pension_contributions)];
+export function allFlows(data: Pick<HouseholdData, "transactions" | "pension_contributions"> & { pension_details?: HouseholdData["pension_details"] }): Transaction[] {
+  return [...data.transactions, ...contributionFlows(data.pension_contributions, new Map((data.pension_details ?? []).map((d) => [d.account_id, d.auto_deposit_day ?? 10])))];
 }
 
 export interface DatedFlow {

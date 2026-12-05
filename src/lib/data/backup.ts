@@ -37,7 +37,7 @@ export function migrate(raw: Partial<HouseholdData> & { schema_version?: number 
   for (const a of d.accounts) if (a.holding_pct === undefined || a.holding_pct === null) a.holding_pct = 100; else a.holding_pct = Number(a.holding_pct);
   for (const p of d.pension_details) {
     if (!Array.isArray(p.tracks)) p.tracks = p.track ? [{ name: p.track, pct: 100 }] : [];
-    p.owner_id ??= null; p.auto_contributions ??= false; p.auto_start_month ??= null;
+    p.owner_id ??= null; p.auto_contributions ??= false; p.auto_start_month ??= null; p.auto_deposit_day ??= 10;
   }
   d.schema_version = Math.max(v, SCHEMA_VERSION);
   return d;
