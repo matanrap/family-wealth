@@ -11,6 +11,10 @@
       "schedule": "15 21 * * 1-5"
     },
     {
+      "path": "/api/cron/overview",
+      "schedule": "25 21 * * *"
+    },
+    {
       "path": "/api/cron/snapshot",
       "schedule": "45 21 * * 1-5"
     }

@@ -65,3 +65,63 @@ export function MarketStrip() {
     </section>
   );
 }
+
+const GROUPS: { k: string; label: string }[] = [
+  { k: "us", label: "ארה״ב" }, { k: "global", label: "עולם" }, { k: "commodity", label: "סחורות" }, { k: "crypto", label: "קריפטו" },
+];
+
+/** Market page: every leading index, grouped, including ones still waiting for their first refresh. */
+export function LeadingIndices() {
+  const { market } = useWealth();
+  const catalog = market.catalog ?? market.quotes.map((q) => ({ key: q.key, name: q.name, kind: q.kind, tracks: q.tracks, grp: q.kind === "fx" ? "fx" : "other", symbol: q.key }));
+  const waiting = catalog.filter((c) => c.grp !== "fx" && !market.quotes.some((q) => q.key === c.key)).length;
+  return (
+    <section className="card p-5" aria-label="מדדים מובילים">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2 font-semibold"><Globe2 className="h-4 w-4 text-gold" />מדדים מובילים</div>
+          <div className="mt-0.5 text-xs text-fg-3">Twelve Data · מחירים מושהים או שערי סגירה · כל מדד לפי תעודת הסל העוקבת אחריו</div>
+        </div>
+        <div className="text-xs text-fg-3">
+          {market.overviewAt ? <>עדכון אחרון: <span className="num">{fmtDateTime(market.overviewAt)}</span></> : "טרם עודכן"}
+          {waiting > 0 && <span className="mr-2 text-gold">· {waiting} ממתינים לעדכון הראשון</span>}
+        </div>
+      </div>
+      <div className="space-y-5">
+        {GROUPS.map((g) => {
+          const items = catalog.filter((c) => c.grp === g.k);
+          if (!items.length) return null;
+          return (
+            <div key={g.k}>
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-fg-3">{g.label}</div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {items.map((c, i) => {
+                  const q = market.quotes.find((x) => x.key === c.key);
+                  const up = (q?.change_pct ?? 0) >= 0;
+                  return (
+                    <motion.div key={c.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03, duration: 0.3 }}
+                      className="rounded-2xl border border-line bg-surface-2/40 px-3 py-2.5" data-testid={`idx-${c.key}`}
+                      title={q ? `${c.kind === "etf" ? `לפי ${c.symbol}, העוקבת אחר ${c.tracks}` : c.name} · ${FRESH[q.freshness] ?? q.freshness} · ${fmtDateTime(q.price_time)}` : "יתעדכן בסבב העדכון הבא"}>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-sm font-medium">{c.name}</span>
+                        <span className={cn("shrink-0 rounded px-1 text-[9px]", q?.freshness === "demo" ? "bg-gold/15 text-gold" : "bg-surface-2 text-fg-3")}>{q ? FRESH[q.freshness] ?? q.freshness : "ממתין"}</span>
+                      </div>
+                      <div className="mt-1 flex items-end justify-between gap-2">
+                        <div>
+                          <div className="num text-base font-semibold">{q ? fmtNumber(q.price, q.price < 20 ? 3 : 2) : "—"}</div>
+                          {q?.change_pct != null && <div className={cn("num inline-flex items-center text-[11px]", up ? "text-gain" : "text-loss")}>{up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{up ? "+" : "−"}{Math.abs(q.change_pct).toFixed(2)}%</div>}
+                        </div>
+                        {q?.history && q.history.length > 2 && <Sparkline data={q.history.map((h) => h.close)} width={56} height={22} fill={false} color={up ? "var(--gain)" : "var(--loss)"} />}
+                      </div>
+                      <div className="mt-1 truncate text-[10px] text-fg-3">{c.kind === "etf" ? `דרך ${c.symbol}` : c.kind === "crypto" ? "BTC/USD" : c.symbol}</div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

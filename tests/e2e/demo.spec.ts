@@ -128,3 +128,25 @@ test("overview shows the US benchmarks and the asset map opens a detail panel", 
   await expect(page.getByLabel("פרטי חשבון")).toBeVisible();
   await expect(page.getByRole("button", { name: "לחשבון" })).toBeVisible();
 });
+
+test("notification badge resets after opening the bell and stays reset after reload", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/");
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("fw_seen_insights_")).forEach((k) => localStorage.removeItem(k)));
+  await page.reload();
+  await expect(page.getByTestId("bell-badge")).toBeVisible();
+  await page.getByRole("button", { name: /מרכז התראות/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("bell-badge")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /מרכז התראות/ }).waitFor();
+  await expect(page.getByTestId("bell-badge")).toHaveCount(0);
+});
+
+test("market page lists the leading indices by region", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/market");
+  for (const k of ["SPY", "QQQ", "DIA", "IWM", "URTH", "VGK", "EWJ", "EEM", "EIS", "GLD", "BTCUSD"]) await expect(page.getByTestId(`idx-${k}`)).toBeVisible();
+});

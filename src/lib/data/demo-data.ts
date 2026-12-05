@@ -324,6 +324,24 @@ export function buildDemoData(today = todayIL()): HouseholdData {
 }
 
 /** Demo market panel. Index values are demo placeholders — clearly labeled; BOI data is fetched live when reachable. */
+// [key, name, kind, tracks, group, price, change %, drift] — fictitious demo prices
+const DEMO_IDX: [string, string, string, string | null, string, number, number, number][] = [
+  ["USDILS", "דולר–שקל", "fx", null, "fx", 3.291, 0.64, -0.0015],
+  ["EURILS", "אירו–שקל", "fx", null, "fx", 3.5587, 0.51, -0.001],
+  ["SPY", "S&P 500", "etf", "S&P 500", "us", 679.3, 0.42, 0.0012],
+  ["QQQ", "NASDAQ 100", "etf", "Nasdaq 100", "us", 611.8, -0.31, 0.0015],
+  ["DIA", "Dow Jones", "etf", "Dow Jones Industrial Average", "us", 472.1, 0.18, 0.0008],
+  ["IWM", "Russell 2000", "etf", "Russell 2000", "us", 243.6, 0.77, 0.0018],
+  ["URTH", "MSCI World", "etf", "MSCI World", "global", 178.4, 0.35, 0.001],
+  ["VGK", "אירופה", "etf", "FTSE Developed Europe", "global", 76.2, -0.22, 0.0006],
+  ["EWJ", "יפן", "etf", "MSCI Japan", "global", 79.5, 0.61, 0.0009],
+  ["EEM", "שווקים מתעוררים", "etf", "MSCI Emerging Markets", "global", 52.3, 0.12, 0.0007],
+  ["EIS", "ישראל", "etf", "MSCI Israel Capped", "global", 96.8, 1.05, 0.0016],
+  ["GLD", "זהב", "etf", "מחיר הזהב", "commodity", 392.7, 0.28, 0.0011],
+  ["USO", "נפט", "etf", "חוזי נפט WTI", "commodity", 71.4, -1.12, -0.0004],
+  ["BTCUSD", "ביטקוין", "crypto", null, "crypto", 97250, -1.42, 0.002],
+];
+
 export function demoMarket(): MarketSnapshot {
   const mk = (base: number, drift: number) => { const r = rng(Math.round(base)); let v = base / (1 + drift * 30); return Array.from({ length: 30 }, (_, i) => { v = v * (1 + drift + (r() - 0.5) * 0.02); return { date: `d${i}`, close: Math.round(v * 100) / 100 }; }); };
   const q = (key: string, name: string, kind: string, tracks: string | null, price: number, chg: number, drift: number) => ({ key, name, kind, tracks, price, change: (price * chg) / 100, change_pct: chg, price_time: new Date().toISOString(), freshness: "demo", history: mk(price, drift) });
@@ -331,15 +349,8 @@ export function demoMarket(): MarketSnapshot {
     interest: null,
     boiRates: [],
     source: "demo",
-    quotes: [
-      q("USDILS", "דולר–שקל", "fx", null, 3.291, 0.64, -0.0015),
-      q("EURILS", "אירו–שקל", "fx", null, 3.5587, 0.51, -0.001),
-      q("SPY", "S&P 500", "etf", "S&P 500", 679.3, 0.42, 0.0012),
-      q("QQQ", "NASDAQ 100", "etf", "Nasdaq 100", 611.8, -0.31, 0.0015),
-      q("DIA", "Dow Jones", "etf", "Dow Jones Industrial Average", 472.1, 0.18, 0.0008),
-      q("IWM", "Russell 2000", "etf", "Russell 2000", 243.6, 0.77, 0.0018),
-      q("TA35", "ת״א 35", "index", null, 3412.8, 0.95, 0.0016),
-      q("BTCUSD", "ביטקוין", "crypto", null, 97250, -1.42, 0.002),
-    ],
+    quotes: DEMO_IDX.map(([key, name, kind, tracks, , price, chg, drift]) => q(key, name, kind, tracks, price, chg, drift)),
+    catalog: DEMO_IDX.map(([key, name, kind, tracks, grp]) => ({ key, name, kind, tracks, grp, symbol: key })),
+    overviewAt: new Date().toISOString(),
   };
 }

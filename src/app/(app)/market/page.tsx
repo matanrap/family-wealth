@@ -8,6 +8,7 @@ import { Delta, Sparkline } from "@/components/ui/money";
 import { Chart, useChartTheme } from "@/components/charts/chart";
 import { lineOption, donutOption, barOption } from "@/components/charts/presets";
 import { Stat } from "@/components/features/widgets";
+import { LeadingIndices } from "@/components/features/market-strip";
 import { primeRate } from "@/lib/finance/loans";
 import { currencyExposure } from "@/lib/finance/analytics";
 import { fxShock } from "@/lib/finance/fx";
@@ -56,6 +57,8 @@ export default function MarketPage() {
     <div className="space-y-5">
       <PageHeader title="שווקים וכלכלה" subtitle="ריבית ושערי חליפין מבנק ישראל · מדדים ומחירים מ-Twelve Data" icon={<Globe2 className="h-5 w-5" />} actions={<Button variant="secondary" onClick={refresh} loading={busy}><RefreshCcw className="h-4 w-4" />טעינה מחדש</Button>} />
 
+      <LeadingIndices />
+
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <Card className="relative overflow-hidden p-6">
           <div aria-hidden className="pointer-events-none absolute -left-10 -top-10 h-48 w-48 rounded-full bg-gold/20 blur-3xl" />
@@ -95,24 +98,6 @@ export default function MarketPage() {
             </tbody>
           </Table>
           {!market.boiRates.length && <p className="p-6 text-center text-sm text-fg-3">שערים יציגים אינם זמינים כעת</p>}
-        </Card>
-        <Card>
-          <CardHeader title="מדדים וקרנות סל" subtitle="Twelve Data · מחירים מושהים או שערי סגירה" icon={<Globe2 className="h-4 w-4" />} />
-          <Table className="mt-2">
-            <thead><tr><th>שם</th><th>מחיר</th><th>שינוי</th><th>מגמה</th><th>עדכניות</th></tr></thead>
-            <tbody>
-              {market.quotes.map((q) => (
-                <tr key={q.key}>
-                  <td><div className="font-medium">{q.name}</div>{q.kind === "etf" && q.tracks && <div className="text-[11px] text-fg-3">קרן סל העוקבת אחר {q.tracks}</div>}</td>
-                  <td className="num">{fmtNumber(q.price, q.price < 20 ? 4 : 2)}</td>
-                  <td><Delta pct={q.change_pct} size="xs" /></td>
-                  <td>{q.history && q.history.length > 2 ? <Sparkline data={q.history.map((h) => h.close)} width={80} height={26} color={(q.change_pct ?? 0) >= 0 ? "var(--gain)" : "var(--loss)"} /> : "—"}</td>
-                  <td><span title={fmtDateTime(q.price_time)}><Badge tone={FRESH[q.freshness]?.tone ?? "neutral"}>{FRESH[q.freshness]?.l ?? q.freshness}</Badge></span></td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          {market.quotes.some((q) => q.freshness === "demo") && <p className="flex items-center gap-1.5 px-5 pb-4 text-[11px] text-gold"><Info className="h-3.5 w-3.5" />במצב הדגמה מחירי המדדים פיקטיביים. בחשבון האמיתי הם נמשכים מ-Twelve Data.</p>}
         </Card>
       </div>
 

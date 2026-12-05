@@ -41,9 +41,11 @@ begin
   if v_id is null then perform vault.create_secret(p_secret, 'fw_cron_secret', 'FAMILY WEALTH cron secret');
   else perform vault.update_secret(v_id, p_secret, 'fw_cron_secret'); end if;
 
-  perform cron.unschedule(jobname) from cron.job where jobname in ('fw_market', 'fw_boi', 'fw_snapshot');
-  -- Market prices + FX + overview: hourly Sun–Fri (TASE and US sessions).
-  perform cron.schedule('fw_market', '7 * * * 0-5', 'select public.fw_call_job(''market'')');
+  perform cron.unschedule(jobname) from cron.job where jobname in ('fw_market', 'fw_overview', 'fw_boi', 'fw_snapshot');
+  -- Security prices + FX: hourly, every day (crypto trades on weekends; closes are kept fresh).
+  perform cron.schedule('fw_market', '7 * * * *', 'select public.fw_call_job(''market'')');
+  -- leading indices: own job, twice an hour, every day (≤ 8 credits a run → ≈ 400 a day, inside the 800 free limit)
+  perform cron.schedule('fw_overview', '22,52 * * * *', 'select public.fw_call_job(''overview'')');
   -- Bank of Israel: hourly 08–18 UTC Sun–Fri (representative rates publish ~13:30 Israel time).
   perform cron.schedule('fw_boi', '22 8-18 * * 0-5', 'select public.fw_call_job(''boi'')');
   -- Daily automatic snapshots of advanced portfolios.
@@ -70,7 +72,7 @@ $$;
 create or replace function public.fw_disable_scheduling()
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 begin
-  perform cron.unschedule(jobname) from cron.job where jobname in ('fw_market', 'fw_boi', 'fw_snapshot');
+  perform cron.unschedule(jobname) from cron.job where jobname in ('fw_market', 'fw_overview', 'fw_boi', 'fw_snapshot');
   return public.fw_scheduling_status();
 end $$;
 

@@ -161,7 +161,10 @@ export async function syncOverview(store: MarketStore, td: TwelveDataProvider, q
   // The free plan allows fewer credits per minute than there are items, so refresh
   // in batches: the stalest (or never fetched) items first; the rest on the next run.
   const ages = await store.marketQuoteAges();
-  const items = [...all].sort((a, b) => (ages.get(a.key)?.fetched_at ?? "").localeCompare(ages.get(b.key)?.fetched_at ?? "")).slice(0, budget);
+  // Keep up to 2 credits for 30-day history (sparklines) of items that don't have today's yet.
+  const needHistory = all.some((i) => ages.get(i.key)?.history_date !== now.toISOString().slice(0, 10));
+  const take = Math.max(1, budget - (needHistory && budget > 3 ? 2 : 0));
+  const items = [...all].sort((a, b) => (ages.get(a.key)?.fetched_at ?? "").localeCompare(ages.get(b.key)?.fetched_at ?? "")).slice(0, take);
   try {
     const quotes = await td.quotes(items.map((i) => ({ symbol: i.symbol })), true);
     const today = now.toISOString().slice(0, 10);

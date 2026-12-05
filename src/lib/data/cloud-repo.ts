@@ -99,6 +99,8 @@ export class CloudRepository implements Repository {
         const q = qmap.get(i.key)!;
         return { key: i.key, name: i.name, kind: i.kind, tracks: i.tracks, price: Number(q.price), change: q.change === null ? null : Number(q.change), change_pct: q.change_pct === null ? null : Number(q.change_pct), price_time: q.price_time, freshness: q.freshness, history: q.history };
       }),
+      catalog: (idx.data ?? []).map((i) => ({ key: i.key, name: i.name, kind: i.kind, tracks: i.tracks, grp: i.grp ?? "other", symbol: i.symbol })),
+      overviewAt: (quotes.data ?? []).reduce<string | null>((m, q) => (!m || q.fetched_at > m ? q.fetched_at : m), null),
       source: "live",
     };
   }

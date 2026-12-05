@@ -29,6 +29,10 @@ export interface MarketSnapshot {
   interest: { current: number | null; next: string | null; published: string | null; fetched_at: string | null } | null;
   quotes: { key: string; name: string; kind: string; tracks: string | null; price: number; change: number | null; change_pct: number | null; price_time: string; freshness: string; history: { date: string; close: number }[] | null }[];
   boiRates: { currency: string; rate: number; date: string; change_pct: number | null }[];
+  /** Every enabled index, also those not fetched yet (shown as "waiting" rather than hidden). */
+  catalog?: { key: string; name: string; kind: string; tracks: string | null; grp: string; symbol: string }[];
+  /** Last overview refresh (any outcome), for honest freshness. */
+  overviewAt?: string | null;
   source: "live" | "demo" | "none";
 }
 

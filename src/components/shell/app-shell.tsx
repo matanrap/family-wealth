@@ -164,7 +164,19 @@ function Topbar({ onQuick, onAdd, onMenu }: { onQuick: () => void; onAdd: () => 
   const { theme, toggle } = useTheme();
   const views = [{ id: "household", label: "משק הבית", icon: Users }, ...w.data.owners.map((o) => ({ id: o.id, label: o.display_name, icon: User }))];
   const current = views.find((v) => v.id === w.view) ?? views[0];
-  const unread = w.insights.filter((i) => i.level === "warning" || i.level === "critical" || i.level === "milestone").length;
+  // Unread = important insights not yet seen this month on this device. Opening the bell marks them all seen.
+  const seenKey = `fw_seen_insights_${w.data.household.id}`;
+  const month = w.today.slice(0, 7);
+  const important = w.insights.filter((i) => i.level === "warning" || i.level === "critical" || i.level === "milestone");
+  const [seen, setSeen] = React.useState<string[]>([]);
+  React.useEffect(() => { try { setSeen(JSON.parse(localStorage.getItem(seenKey) ?? "[]")); } catch { setSeen([]); } }, [seenKey]);
+  const keyOf = (id: string) => `${month}:${id}`;
+  const unread = important.filter((i) => !seen.includes(keyOf(i.id))).length;
+  const markSeen = () => {
+    const next = [...new Set([...seen.filter((k) => k.startsWith(`${month}:`)), ...w.insights.map((i) => keyOf(i.id))])];
+    setSeen(next);
+    try { localStorage.setItem(seenKey, JSON.stringify(next)); } catch { /* storage blocked: badge resets for this session only */ }
+  };
   return (
     <header className="sticky top-0 z-30 border-b border-line glass no-print">
       <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -221,11 +233,11 @@ function Topbar({ onQuick, onAdd, onMenu }: { onQuick: () => void; onAdd: () => 
           <Button size="md" variant="secondary" onClick={onAdd} className="hidden md:inline-flex" title="קיצור: N"><Plus className="h-4 w-4" />הוספת נכס</Button>
           <Button size="icon" variant="ghost" onClick={onAdd} className="md:hidden" aria-label="הוספת נכס"><Plus className="h-5 w-5" /></Button>
 
-          <DM.Root dir="rtl">
+          <DM.Root dir="rtl" onOpenChange={(o) => { if (o) markSeen(); }}>
             <DM.Trigger asChild>
               <button className="relative rounded-xl p-2.5 text-fg-2 hover:bg-surface-2 hover:text-fg" aria-label={`מרכז התראות, ${unread} חדשות`}>
                 <Bell className="h-5 w-5" />
-                {unread > 0 && <span className="absolute left-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-loss px-1 text-[10px] font-bold text-white">{unread}</span>}
+                {unread > 0 && <span data-testid="bell-badge" className="absolute left-1.5 top-1.5 flex h-4 min-w-4 animate-[pop_.35s_ease_both] items-center justify-center rounded-full bg-loss px-1 text-[10px] font-bold text-white">{unread}</span>}
               </button>
             </DM.Trigger>
             <DM.Portal>

@@ -6,7 +6,7 @@ import { runDailySnapshots } from "@/lib/server/snapshots";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const JOBS = ["market", "boi", "snapshot", "all"] as const;
+const JOBS = ["market", "overview", "boi", "snapshot", "all"] as const;
 
 /**
  * Scheduled jobs. Called by Vercel Cron (daily, Hobby plan) and/or Supabase
@@ -43,9 +43,10 @@ async function handle(req: Request, { params }: { params: Promise<{ job: string 
       const cur = [...new Set([...(data ?? []).map((r) => r.currency), ...(secs ?? []).map((r) => r.currency), "USD", "EUR", "GBP"])];
       return syncMarketFx(store, td, cur);
     });
-    await run("market_overview", 5, () => syncOverview(store, td, quota));
   }
-  if (job === "market" && !td) results.push({ job: "market", status: "skipped", updated: 0, skipped: 0, credits: 0, message: "TWELVE_DATA_API_KEY לא הוגדר" });
+  // Leading indices run as their own job (own minute of Twelve Data credits), several times an hour.
+  if ((job === "overview" || job === "all") && td) await run("market_overview", 5, () => syncOverview(store, td, quota));
+  if ((job === "market" || job === "overview") && !td) results.push({ job: "market", status: "skipped", updated: 0, skipped: 0, credits: 0, message: "TWELVE_DATA_API_KEY לא הוגדר" });
   if (job === "snapshot" || job === "all") await run("daily_snapshot", 10, () => runDailySnapshots(db));
   return NextResponse.json({ ok: true, results });
 }

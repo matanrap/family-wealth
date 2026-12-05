@@ -143,11 +143,11 @@ export function buildInsights(data: HouseholdData, index: SnapshotIndex, k: Kpis
     if (cur.unexplained !== null && Math.abs(cur.unexplained) > Math.max(500, Math.abs(cur.endNW) * 0.002)) {
       out.push({ id: "unexpl", level: "warning", title: "פער לא מוסבר בשינוי ההון", body: `${fmt(cur.unexplained)} שאינם מוסברים בחיסכון, בהפרשות או בתשואה. ייתכן שחסרה הפקדה, הוצאה או עדכון יתרה.`, href: "/savings" });
     }
-    if (cur.missingAccounts.length) out.push({ id: "missing", level: "warning", title: "נתונים חסרים החודש", body: `אין שווי ידוע עבור: ${cur.missingAccounts.slice(0, 3).join(", ")}${cur.missingAccounts.length > 3 ? "…" : ""}`, href: "/update" });
+    if (cur.missingAccounts.length) out.push({ id: "missing", level: "warning", title: "נתונים חסרים החודש", body: `אין שווי ידוע עבור: ${cur.missingAccounts.slice(0, 3).join(", ")}${cur.missingAccounts.length > 3 ? "…" : ""}`, href: "/accounts" });
   }
   for (const l of k.nw.lines) {
     if (l.account.status !== "active" || l.age_days === null) continue;
-    if (l.age_days > a.stale_days) out.push({ id: `stale-${l.account.id}`, level: "warning", title: "חשבון לא עודכן", body: `${l.account.name} לא עודכן ${l.age_days} ימים.`, href: "/update" });
+    if (l.age_days > a.stale_days) out.push({ id: `stale-${l.account.id}`, level: "warning", title: "חשבון לא עודכן", body: `${l.account.name} לא עודכן ${l.age_days} ימים.`, href: `/accounts/${l.account.id}` });
   }
   for (const acc of data.accounts) {
     if (acc.liquidity_date && acc.status === "active") {
