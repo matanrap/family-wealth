@@ -1,0 +1,93 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const PAGES = ["/", "/net-worth", "/accounts", "/accounts/demo-bank-shared", "/investments", "/investments/demo-ibkr", "/pension", "/liabilities", "/savings", "/goals", "/forecast", "/reports", "/market", "/settings", "/settings?tab=backup", "/settings?tab=data"];
+
+async function enterDemo(page: Page) {
+  await page.context().addCookies([{ name: "fw_demo", value: "1", url: test.info().project.use.baseURL ?? "http://localhost:3100" }]);
+}
+
+function collectErrors(page: Page) {
+  const errs: string[] = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*(boi|favicon)/.test(m.text())) errs.push(m.text()); });
+  return errs;
+}
+
+test("unauthenticated users are sent to login", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByText("אין הרשמה ציבורית")).toBeVisible();
+});
+
+test("API routes reject unauthenticated access", async ({ request }) => {
+  for (const path of ["/api/integrations/status", "/api/market/search?q=AAPL", "/api/market/refresh"]) {
+    const r = path.endsWith("refresh") ? await request.post(path) : await request.get(path);
+    expect([401, 503]).toContain(r.status());
+  }
+  const cron = await request.get("/api/cron/market");
+  expect([401, 403, 503]).toContain(cron.status());
+});
+
+test("no secrets in served HTML/JS", async ({ page }) => {
+  await enterDemo(page);
+  const bodies: string[] = [];
+  page.on("response", async (r) => { if (/\.(js|html)$|\/$/.test(r.url()) || r.request().resourceType() === "script") bodies.push(await r.text().catch(() => "")); });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const all = bodies.join("\n");
+  expect(all).not.toMatch(/TWELVE_DATA_API_KEY\s*[:=]\s*["'][^"']+/);
+  expect(all).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
+  expect(all).not.toMatch(/service_role/);
+});
+
+for (const path of PAGES) {
+  test(`page ${path} renders without errors or horizontal scroll`, async ({ page }) => {
+    await enterDemo(page);
+    const errs = collectErrors(page);
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("main h1, main section").first()).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    expect(errs).toEqual([]);
+  });
+}
+
+test("theme toggle switches to light and persists", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop control");
+  await enterDemo(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "מעבר למצב בהיר" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+});
+
+test("quick update saves a new snapshot and net worth changes", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.removeItem("fw_demo_data_v1"));
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "עדכון יתרות" }).first().click();
+  const input = page.getByLabel(/שווי חדש עו״ש מתן/);
+  await expect(input).toBeVisible();
+  await input.fill("10000");
+  await page.getByRole("button", { name: /תצוגה מקדימה/ }).click();
+  await page.getByRole("button", { name: /שמירת \d+ עדכונים/ }).click();
+  await page.goto("/accounts/demo-bank-matan");
+  await expect(page.getByText("₪10,000").first()).toBeVisible();
+});
+
+test("backup download produces valid JSON", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop flow");
+  await enterDemo(page);
+  await page.goto("/settings?tab=backup");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /הורדת גיבוי/ }).click()]);
+  const path = await dl.path();
+  const fs = await import("node:fs");
+  const json = JSON.parse(fs.readFileSync(path!, "utf8"));
+  expect(json.app).toBe("family-wealth");
+  expect(json.data.accounts.length).toBeGreaterThan(5);
+});

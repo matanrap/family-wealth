@@ -1,0 +1,16 @@
+import { chromium } from "playwright";
+const [,, path = "/", out = "overview", w = "1440", h = "900", theme = "dark", full = "1"] = process.argv;
+const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const ctx = await b.newContext({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1, locale: "he-IL", timezoneId: "Asia/Jerusalem" });
+await ctx.addCookies([{ name: "fw_demo", value: "1", url: "http://localhost:3100" }]);
+await ctx.addInitScript((t) => { localStorage.setItem("fw_theme", t); }, theme);
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
+p.on("console", (m) => { if (m.type() === "error") errs.push("CONSOLE " + m.text()); });
+await p.goto("http://localhost:3100" + path, { waitUntil: "networkidle", timeout: 120000 });
+await p.waitForTimeout(3500);
+await p.screenshot({ path: `/tmp/claude-0/s/651879551799/scratchpad/shots/${out}.png`, fullPage: full === "1" });
+const sw = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+console.log(JSON.stringify({ hscroll: sw, errs: errs.slice(0, 10) }));
+await b.close();

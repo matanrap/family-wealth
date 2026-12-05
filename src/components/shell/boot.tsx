@@ -1,0 +1,60 @@
+"use client";
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import type { HouseholdData } from "@/lib/domain/types";
+import type { MarketSnapshot, Repository } from "@/lib/data/repository";
+import { LocalRepository } from "@/lib/data/local-repo";
+import { CloudRepository } from "@/lib/data/cloud-repo";
+import { isSupabaseConfigured } from "@/lib/env";
+import { WealthProvider, type WealthState } from "@/components/providers/store";
+import { AppShell } from "./app-shell";
+import { Onboarding } from "@/components/features/onboarding";
+import { Splash } from "./splash";
+
+export function isDemoCookie() {
+  return typeof document !== "undefined" && document.cookie.split("; ").includes("fw_demo=1");
+}
+
+type BootState = { phase: "loading" } | { phase: "ready"; repo: Repository; data: HouseholdData; market: MarketSnapshot } | { phase: "onboarding"; repo: CloudRepository } | { phase: "error"; message: string };
+
+/** Picks the repository (demo vs cloud), loads everything once, shows the splash meanwhile. */
+export function Boot({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [state, setState] = React.useState<BootState>({ phase: "loading" });
+  const [minDone, setMinDone] = React.useState(false);
+  const uiRef = React.useRef<WealthState["ui"]>({ openQuickUpdate: () => {}, openAddAsset: () => {}, celebrate: () => {} });
+
+  const start = React.useCallback(async () => {
+    try {
+      if (isDemoCookie() || !isSupabaseConfigured()) {
+        if (!isDemoCookie()) { router.replace("/login"); return; }
+        const repo = new LocalRepository();
+        await repo.load();
+        const market = await repo.loadMarket();
+        const data = await repo.load();
+        setState({ phase: "ready", repo, data, market });
+        return;
+      }
+      const repo = new CloudRepository();
+      const hid = await repo.householdOrNull();
+      if (!hid) { setState({ phase: "onboarding", repo }); return; }
+      const [data, market] = await Promise.all([repo.load(), repo.loadMarket()]);
+      setState({ phase: "ready", repo, data, market });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg === "not-authenticated") { router.replace("/login"); return; }
+      setState({ phase: "error", message: msg });
+    }
+  }, [router]);
+
+  React.useEffect(() => { start(); const t = setTimeout(() => setMinDone(true), 900); return () => clearTimeout(t); }, [start]);
+
+  if (state.phase === "error") return <Splash error={state.message} onRetry={() => { setState({ phase: "loading" }); start(); }} />;
+  if (state.phase === "onboarding") return <Onboarding repo={state.repo} onDone={() => { setState({ phase: "loading" }); start(); }} />;
+  if (state.phase === "loading" || !minDone) return <Splash />;
+  return (
+    <WealthProvider repo={state.repo} initial={state.data} initialMarket={state.market} ui={uiRef.current}>
+      <AppShell uiRef={uiRef}>{children}</AppShell>
+    </WealthProvider>
+  );
+}

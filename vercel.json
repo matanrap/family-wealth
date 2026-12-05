@@ -1,0 +1,7 @@
+{
+  "crons": [
+    { "path": "/api/cron/boi", "schedule": "30 13 * * 1-5" },
+    { "path": "/api/cron/market", "schedule": "15 21 * * 1-5" },
+    { "path": "/api/cron/snapshot", "schedule": "45 21 * * 1-5" }
+  ]
+}
