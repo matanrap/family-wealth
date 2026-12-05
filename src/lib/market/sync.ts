@@ -151,16 +151,19 @@ export async function syncBoi(store: MarketStore, boi: CentralBankProvider, now 
 
 /** Market overview: quotes for enabled indices / FX hourly, 30-day sparkline history once a day. */
 export async function syncOverview(store: MarketStore, td: TwelveDataProvider, quota: QuotaManager, now = new Date()): Promise<SyncResult> {
-  const items = await store.marketIndices();
-  if (!items.length) return { job: "market_overview", status: "skipped", updated: 0, skipped: 0, credits: 0 };
+  const all = await store.marketIndices();
+  if (!all.length) return { job: "market_overview", status: "skipped", updated: 0, skipped: 0, credits: 0 };
   const budget = await quota.budget(true);
-  if (budget < items.length) {
+  if (budget < 1) {
     await store.log({ provider: "twelvedata", job: "market_overview", status: "rate_limited", credits: 0, items: 0 });
-    return { job: "market_overview", status: "rate_limited", updated: 0, skipped: items.length, credits: 0 };
+    return { job: "market_overview", status: "rate_limited", updated: 0, skipped: all.length, credits: 0 };
   }
+  // The free plan allows fewer credits per minute than there are items, so refresh
+  // in batches: the stalest (or never fetched) items first; the rest on the next run.
+  const ages = await store.marketQuoteAges();
+  const items = [...all].sort((a, b) => (ages.get(a.key)?.fetched_at ?? "").localeCompare(ages.get(b.key)?.fetched_at ?? "")).slice(0, budget);
   try {
     const quotes = await td.quotes(items.map((i) => ({ symbol: i.symbol })), true);
-    const ages = await store.marketQuoteAges();
     const today = now.toISOString().slice(0, 10);
     let credits = items.length;
     const rows = [];
@@ -174,8 +177,8 @@ export async function syncOverview(store: MarketStore, td: TwelveDataProvider, q
       rows.push({ key: it.key, price: q.price, change: q.change, change_pct: q.change_pct, price_time: q.last_quote_at ? new Date(q.last_quote_at * 1000).toISOString() : now.toISOString(), is_market_open: q.is_market_open, freshness: classifyFreshness(q, now), history });
     }
     await store.upsertMarketQuotes(rows);
-    await store.log({ provider: "twelvedata", job: "market_overview", status: rows.length === items.length ? "ok" : "partial", credits, items: rows.length });
-    return { job: "market_overview", status: "ok", updated: rows.length, skipped: items.length - rows.length, credits };
+    await store.log({ provider: "twelvedata", job: "market_overview", status: rows.length === all.length ? "ok" : "partial", credits, items: rows.length });
+    return { job: "market_overview", status: rows.length === all.length ? "ok" : "partial", updated: rows.length, skipped: all.length - rows.length, credits };
   } catch (e) {
     await store.log({ provider: "twelvedata", job: "market_overview", status: "error", credits: 0, items: 0, message: e instanceof Error ? e.message : "" });
     return { job: "market_overview", status: "error", updated: 0, skipped: items.length, credits: 0, message: e instanceof Error ? e.message : undefined };
