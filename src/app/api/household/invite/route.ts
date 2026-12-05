@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 const Body = z.object({ email: z.string().email(), owner_id: z.string().uuid().nullable() });
 
 /**
- * Invites the partner. Only a household owner may invite. Supabase sends the
- * invite email; the hashed token ties the new user to this household only.
+ * Invites the partner. Only a household owner may invite. Returns a one-time link;
+ * the hashed token ties the new user to this household only (single use, 7 days).
  */
 export async function POST(req: Request) {
   const auth = await requireMember();
@@ -27,7 +27,14 @@ export async function POST(req: Request) {
   });
   if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
   const redirectTo = `${serverEnv.appUrl || new URL(req.url).origin}/auth/accept?invite=${token}`;
-  const { error } = await admin.auth.admin.inviteUserByEmail(parsed.data.email, { redirectTo });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  // Supabase's built-in mailer only delivers to the project's team addresses, so we
+  // don't rely on email: the owner gets a one-time link to send to the partner
+  // (WhatsApp/SMS). The link logs the partner into THEIR new account only; joining the
+  // household still requires the hashed invitation token, checked in the DB.
+  let gen = await admin.auth.admin.generateLink({ type: "invite", email: parsed.data.email, options: { redirectTo } });
+  if (gen.error && /already|registered|exists/i.test(gen.error.message)) {
+    gen = await admin.auth.admin.generateLink({ type: "magiclink", email: parsed.data.email, options: { redirectTo } });
+  }
+  if (gen.error || !gen.data?.properties?.action_link) return NextResponse.json({ error: "יצירת קישור ההזמנה נכשלה" }, { status: 500 });
+  return NextResponse.json({ ok: true, link: gen.data.properties.action_link });
 }

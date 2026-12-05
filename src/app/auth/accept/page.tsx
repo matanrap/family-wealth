@@ -26,6 +26,16 @@ export default function AcceptPage() {
     const q = new URLSearchParams(window.location.search);
     setInvite(q.get("invite"));
     const check = async () => {
+      // Links sent by the server (invite, admin recovery) use the implicit flow and
+      // carry the session in the URL hash; the PKCE browser client ignores it.
+      const h = new URLSearchParams(window.location.hash.slice(1));
+      if (h.get("error_description")) { setErr("הקישור אינו תקף או שפג תוקפו. בקשו הזמנה או קישור איפוס חדש."); return; }
+      const at = h.get("access_token"), rt = h.get("refresh_token");
+      if (at && rt) {
+        const { error } = await sb.auth.setSession({ access_token: at, refresh_token: rt });
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        if (!error) { setReady(true); return; }
+      }
       const { data } = await sb.auth.getSession();
       if (data.session) setReady(true);
       else setErr("הקישור אינו תקף או שפג תוקפו. בקשו הזמנה או קישור איפוס חדש.");

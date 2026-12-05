@@ -366,13 +366,15 @@ function Security() {
   const [email, setEmail] = React.useState("");
   const [owner, setOwner] = React.useState(w.data.owners[1]?.id ?? "");
   const [busy, setBusy] = React.useState(false);
+  const [link, setLink] = React.useState<string | null>(null);
   const invite = async () => {
-    setBusy(true);
+    setBusy(true); setLink(null);
     const r = await fetch("/api/household/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, owner_id: owner || null }) });
     const b = await r.json().catch(() => ({}));
     setBusy(false);
-    r.ok ? (toast.success("ההזמנה נשלחה במייל"), setEmail("")) : toast.error("ההזמנה נכשלה", { description: b.error });
+    if (r.ok && b.link) { setLink(b.link); toast.success("קישור ההזמנה נוצר"); } else toast.error("ההזמנה נכשלה", { description: b.error });
   };
+  const copy = async () => { if (!link) return; try { await navigator.clipboard.writeText(link); toast.success("הקישור הועתק"); } catch { toast.error("ההעתקה נכשלה — סמנו והעתיקו ידנית"); } };
   return (
     <>
       <Card>
@@ -380,8 +382,15 @@ function Security() {
         <div className="grid gap-4 p-5 sm:grid-cols-[1fr_200px_auto] sm:items-end">
           <Field label="אימייל"><Input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} disabled={w.mode === "demo"} /></Field>
           <Field label="משויך ל"><Select value={owner} onChange={(e) => setOwner(e.target.value)} disabled={w.mode === "demo"}>{w.data.owners.map((o) => <option key={o.id} value={o.id}>{o.display_name}</option>)}</Select></Field>
-          <Button onClick={invite} loading={busy} disabled={w.mode === "demo" || !email.includes("@")}>שליחת הזמנה</Button>
+          <Button onClick={invite} loading={busy} disabled={w.mode === "demo" || !email.includes("@")}>יצירת קישור הזמנה</Button>
         </div>
+        {link && (
+          <div className="mx-5 mb-5 space-y-2 rounded-2xl border border-gain/30 bg-gain/10 p-4 text-sm">
+            <p>שלחו את הקישור הזה ל{w.data.owners.find((o) => o.id === owner)?.display_name ?? "בן/בת הזוג"} (למשל בוואטסאפ). בכניסה לקישור יוגדר סיסמה אישית וההצטרפות תושלם. הקישור חד-פעמי — אל תפתחו אותו בעצמכם.</p>
+            <div className="flex gap-2"><Input readOnly dir="ltr" value={link} onFocus={(e) => e.currentTarget.select()} className="text-xs" aria-label="קישור הזמנה" /><Button size="sm" variant="secondary" onClick={copy}>העתקה</Button></div>
+            <p className="text-xs text-fg-3">קישור הכניסה תקף לשעה אחת (ההזמנה עצמה ל-7 ימים). אם פג — פשוט צרו קישור חדש.</p>
+          </div>
+        )}
         {w.mode === "demo" && <p className="px-5 pb-4 text-xs text-gold">לא זמין במצב הדגמה.</p>}
       </Card>
       <Card>
