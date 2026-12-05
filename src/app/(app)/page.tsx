@@ -11,6 +11,7 @@ import { Chart, useChartTheme, ils } from "@/components/charts/chart";
 import { lineOption, barOption } from "@/components/charts/presets";
 import { KpiCard, AllocationCard, SplitBar, useSeries, DataQualityNote } from "@/components/features/widgets";
 import { InsightList } from "@/components/features/insights";
+import { MarketStrip } from "@/components/features/market-strip";
 import { goalProgress } from "@/lib/finance/goals";
 import { netWorthAt } from "@/lib/finance/networth";
 import { PERIOD_LABELS } from "@/lib/utils/dates";
@@ -116,6 +117,8 @@ export default function OverviewPage() {
       </section>
 
       <DataQualityNote nw={nw} />
+
+      <MarketStrip />
 
       {/* ---------------- KPI GRID ---------------- */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

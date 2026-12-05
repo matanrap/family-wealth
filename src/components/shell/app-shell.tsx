@@ -105,11 +105,9 @@ export function AppShell({ children, uiRef }: { children: React.ReactNode; uiRef
         <Topbar onQuick={() => setQuick(true)} onAdd={() => setAddAsset({ open: true })} onMenu={() => setMobileMenu(true)} />
         <MarketTicker />
         <main id="main" className="mx-auto max-w-[1500px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={path} initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? undefined : { opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div key={path} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }} style={{ willChange: "transform, opacity" }}>
+            {children}
+          </motion.div>
         </main>
       </div>
 

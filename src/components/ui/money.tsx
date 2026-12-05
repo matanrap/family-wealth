@@ -4,23 +4,20 @@ import { ArrowDownRight, ArrowUpRight, Minus, Bot, PenLine, Calculator, Sparkles
 import { cn, fmtMoney, fmtPct, fmtDate, fmtNumber } from "@/lib/utils/format";
 import { useMotion } from "@/components/providers/motion";
 
-/** Smooth count-up from the previous value to the new one (respects reduced motion). */
+/** Smooth count-up from the previous value to the new one (respects reduced motion). Re-renders every frame — prefer <Money>. */
 export function useCountUp(target: number | null, duration = 1100): number | null {
   const reduced = useMotion().reduced;
-  const [v, setV] = React.useState<number | null>(target === null ? null : reduced ? target : 0);
+  const [v, setV] = React.useState<number | null>(target);
   const from = React.useRef<number>(0);
   React.useEffect(() => {
-    if (target === null) { setV(null); return; }
-    if (reduced) { setV(target); from.current = target; return; }
+    if (target === null || reduced) { setV(target); if (target !== null) from.current = target; return; }
     const start = performance.now();
     const a = from.current;
     let raf = 0;
     const tick = (t: number) => {
       const p = Math.min(1, (t - start) / duration);
-      const e = 1 - Math.pow(1 - p, 4);
-      setV(a + (target - a) * e);
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else from.current = target;
+      setV(a + (target - a) * (1 - Math.pow(1 - p, 4)));
+      if (p < 1) raf = requestAnimationFrame(tick); else from.current = target;
     };
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); from.current = target; };
@@ -28,10 +25,35 @@ export function useCountUp(target: number | null, duration = 1100): number | nul
   return v;
 }
 
+/**
+ * Money with a count-up that writes straight to the DOM node (no React render per frame),
+ * so dozens of animated figures on one screen stay at 60fps. Only the first appearance and
+ * real value changes animate; the final text is always the exact formatted value.
+ */
 export function Money({ value, className, currency, digits, sign, compact, animate = true }: { value: number | null; className?: string; currency?: string; digits?: number; sign?: boolean; compact?: boolean; animate?: boolean }) {
-  const v = useCountUp(animate ? value : null);
-  const shown = animate ? v : value;
-  return <span className={cn("num", className)}>{fmtMoney(shown, { currency, digits, sign, compact })}</span>;
+  const reduced = useMotion().reduced;
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const last = React.useRef<number | null>(null);
+  const opts = { currency, digits, sign, compact };
+  const final = fmtMoney(value, opts);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const from = last.current ?? 0;
+    last.current = value;
+    if (!animate || reduced || value === null || from === value || Math.abs(value) < 1) { el.textContent = final; return; }
+    const duration = 900, t0 = performance.now();
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / duration);
+      el.textContent = p < 1 ? fmtMoney(from + (value - from) * (1 - Math.pow(1 - p, 4)), opts) : final;
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); el.textContent = final; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, final, animate, reduced]);
+  return <span ref={ref} className={cn("num", className)}>{final}</span>;
 }
 
 export function Num({ value, digits = 0, className }: { value: number | null; digits?: number; className?: string }) {

@@ -10,7 +10,7 @@ import { migrate } from "./backup";
 export const DEFAULT_SETTINGS = (household_id: string): Settings => ({
   household_id, theme: "dark", reduced_motion: "system", fx_source: "boi", prime_spread: 1.5, monthly_expenses_estimate: null, inflation_pct: 2.5,
   alerts: { stale_days: 45, large_change_pct: 10, cash_drift_pct: 5, backup_days: 30, liquidity_soon_days: 60 },
-  watchlist: [], market_tickers: ["USDILS", "EURILS", "GBPILS", "SPX", "NDX", "DJI"], last_backup_at: null,
+  watchlist: [], market_tickers: ["USDILS", "EURILS", "GBPILS", "SPY", "QQQ", "DIA", "IWM"], last_backup_at: null,
 });
 
 /** Numeric columns arrive from PostgREST as strings for numeric(…) — coerce to numbers. */

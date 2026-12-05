@@ -317,7 +317,7 @@ export function buildDemoData(today = todayIL()): HouseholdData {
     settings: {
       household_id: H, theme: "dark", reduced_motion: "system", fx_source: "boi", prime_spread: 1.5, monthly_expenses_estimate: null, inflation_pct: 2.5,
       alerts: { stale_days: 45, large_change_pct: 10, cash_drift_pct: 5, backup_days: 30, liquidity_soon_days: 60 }, watchlist: ["demo-sec-teva", "demo-sec-msft"],
-      market_tickers: ["USDILS", "EURILS", "SPX", "NDX", "DJI", "TA35", "BTCUSD"], last_backup_at: `${addDays(today, -38)}T10:00:00Z`,
+      market_tickers: ["USDILS", "EURILS", "SPY", "QQQ", "DIA", "IWM", "TA35", "BTCUSD"], last_backup_at: `${addDays(today, -38)}T10:00:00Z`,
     },
     audit: [],
   };
@@ -334,9 +334,10 @@ export function demoMarket(): MarketSnapshot {
     quotes: [
       q("USDILS", "דולר–שקל", "fx", null, 3.291, 0.64, -0.0015),
       q("EURILS", "אירו–שקל", "fx", null, 3.5587, 0.51, -0.001),
-      q("SPX", "S&P 500", "index", null, 6812.4, 0.42, 0.0012),
-      q("NDX", "Nasdaq 100", "index", null, 24890.2, -0.31, 0.0015),
-      q("DJI", "Dow Jones", "index", null, 47210.6, 0.18, 0.0008),
+      q("SPY", "S&P 500", "etf", "S&P 500", 679.3, 0.42, 0.0012),
+      q("QQQ", "NASDAQ 100", "etf", "Nasdaq 100", 611.8, -0.31, 0.0015),
+      q("DIA", "Dow Jones", "etf", "Dow Jones Industrial Average", 472.1, 0.18, 0.0008),
+      q("IWM", "Russell 2000", "etf", "Russell 2000", 243.6, 0.77, 0.0018),
       q("TA35", "ת״א 35", "index", null, 3412.8, 0.95, 0.0016),
       q("BTCUSD", "ביטקוין", "crypto", null, 97250, -1.42, 0.002),
     ],

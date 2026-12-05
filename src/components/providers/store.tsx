@@ -113,6 +113,14 @@ export function WealthProvider({ repo, initial, initialMarket, children, ui }: {
     restore: (nd) => run(() => repo.restore(nd), () => nd, "הגיבוי שוחזר בהצלחה"),
   }), [repo, run]);
 
+  // Demo: the opening doesn't wait for the Bank of Israel; pick up live rates in the background.
+  React.useEffect(() => {
+    if (repo.mode !== "demo" || market.source !== "demo") return;
+    const t = setTimeout(() => { repo.loadMarket().then(setMarket).catch(() => {}); }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo]);
+
   // Automatic deposits: salary-based pension contributions + standing orders.
   // Deterministic ids make this idempotent (reloads, two tabs, two partners).
   const autoBusy = React.useRef(false);

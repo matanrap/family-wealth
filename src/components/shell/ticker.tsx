@@ -8,12 +8,15 @@ import { cn, fmtDate, fmtDateTime, fmtNumber } from "@/lib/utils/format";
 import { primeRate } from "@/lib/finance/loans";
 import { daysUntil } from "@/lib/market/bank-of-israel";
 
+const LEGACY: Record<string, string> = { SPX: "SPY", NDX: "QQQ", DJI: "DIA", RUT: "IWM" };
 const FRESH: Record<string, string> = { live: "בזמן אמת", delayed: "מושהה", close: "סגירה", stale: "מיושן", demo: "הדגמה" };
 
 /** Compact market strip. Reads stored data only — never triggers an API call on render. */
 export function MarketTicker() {
   const { market, data, boiRate } = useWealth();
-  const items = market.quotes.filter((q) => data.settings.market_tickers.length === 0 || data.settings.market_tickers.includes(q.key));
+  // Older settings list the index symbols; the overview now tracks them through ETFs.
+  const wanted = new Set(data.settings.market_tickers.map((k) => LEGACY[k] ?? k));
+  const items = market.quotes.filter((q) => wanted.size === 0 || wanted.has(q.key) || ["SPY", "QQQ", "DIA", "IWM"].includes(q.key));
   // BOI representative rates override the demo FX quotes when available (official data)
   const boiUsd = market.boiRates.find((r) => r.currency === "USD");
   const boiEur = market.boiRates.find((r) => r.currency === "EUR");

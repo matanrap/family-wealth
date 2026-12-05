@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { HouseholdData } from "@/lib/domain/types";
 import type { MarketSnapshot, Repository } from "@/lib/data/repository";
 import { LocalRepository } from "@/lib/data/local-repo";
+import { demoMarket } from "@/lib/data/demo-data";
 import { CloudRepository } from "@/lib/data/cloud-repo";
 import { isSupabaseConfigured } from "@/lib/env";
 import { WealthProvider, type WealthState } from "@/components/providers/store";
@@ -30,7 +31,9 @@ export function Boot({ children }: { children: React.ReactNode }) {
         if (!isDemoCookie()) { router.replace("/login"); return; }
         const repo = new LocalRepository();
         await repo.load();
-        const market = await repo.loadMarket();
+        // Don't hold the opening on the Bank of Israel request: demo values first, live BOI data
+        // replaces them as soon as it arrives (the store reloads the market in the background).
+        const market = await Promise.race([repo.loadMarket(), new Promise<MarketSnapshot>((r) => setTimeout(() => r(demoMarket()), 700))]);
         const data = await repo.load();
         setState({ phase: "ready", repo, data, market });
         return;
@@ -50,14 +53,21 @@ export function Boot({ children }: { children: React.ReactNode }) {
     }
   }, [router]);
 
-  React.useEffect(() => { start(); const t = setTimeout(() => setMinDone(true), 900); return () => clearTimeout(t); }, [start]);
+  React.useEffect(() => { start(); const t = setTimeout(() => setMinDone(true), 650); return () => clearTimeout(t); }, [start]);
+  // Splash fades out above the already-mounted app (cross-fade instead of a hard cut).
+  const [splashGone, setSplashGone] = React.useState(false);
+  const appReady = state.phase === "ready" && minDone;
+  React.useEffect(() => { if (!appReady) return; const t = setTimeout(() => setSplashGone(true), 520); return () => clearTimeout(t); }, [appReady]);
 
   if (state.phase === "error") return <Splash error={state.message} onRetry={() => { setState({ phase: "loading" }); start(); }} />;
   if (state.phase === "onboarding") return <Onboarding repo={state.repo} existing={state.existing} onDone={() => { setState({ phase: "loading" }); start(); }} />;
   if (state.phase === "loading" || !minDone) return <Splash />;
   return (
-    <WealthProvider repo={state.repo} initial={state.data} initialMarket={state.market} ui={uiRef.current}>
-      <AppShell uiRef={uiRef}>{children}</AppShell>
-    </WealthProvider>
+    <>
+      <WealthProvider repo={state.repo} initial={state.data} initialMarket={state.market} ui={uiRef.current}>
+        <AppShell uiRef={uiRef}>{children}</AppShell>
+      </WealthProvider>
+      {!splashGone && <Splash leaving />}
+    </>
   );
 }

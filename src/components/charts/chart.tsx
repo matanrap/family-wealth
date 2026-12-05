@@ -40,17 +40,30 @@ export function Chart({ option, height = 280, className, onClick, ariaLabel }: {
   const clickRef = React.useRef(onClick);
   clickRef.current = onClick;
 
+  const [ready, setReady] = React.useState(false);
+  const optRef = React.useRef(option);
+  optRef.current = option;
+
+  // Initialising many charts in the same frame as the page's entrance animation is what
+  // made openings stutter. Each chart now starts in its own idle slot after first paint.
   React.useEffect(() => {
     if (!ref.current) return;
-    const c = echarts.init(ref.current, undefined, { renderer: "svg" });
-    inst.current = c;
-    c.on("click", (p) => clickRef.current?.(p as never));
-    const ro = new ResizeObserver(() => c.resize());
-    ro.observe(ref.current);
-    return () => { ro.disconnect(); c.dispose(); inst.current = null; };
+    let c: echarts.ECharts | null = null;
+    let ro: ResizeObserver | null = null;
+    const cancel = scheduleChart(() => {
+      if (!ref.current) return;
+      c = echarts.init(ref.current, undefined, { renderer: "svg" });
+      inst.current = c;
+      c.on("click", (p) => clickRef.current?.(p as never));
+      ro = new ResizeObserver(() => c?.resize());
+      ro.observe(ref.current);
+      setReady(true);
+    });
+    return () => { cancel(); ro?.disconnect(); c?.dispose(); inst.current = null; };
   }, []);
 
   React.useEffect(() => {
+    if (!ready) return;
     inst.current?.setOption({
       animation: !reduced,
       animationDuration: 1100,
@@ -59,9 +72,27 @@ export function Chart({ option, height = 280, className, onClick, ariaLabel }: {
       textStyle: { fontFamily: "Heebo Variable, Heebo, system-ui, sans-serif" },
       ...option,
     }, { notMerge: true, lazyUpdate: true });
-  }, [option, reduced]);
+  }, [option, reduced, ready]);
 
-  return <div ref={ref} dir="ltr" role="img" aria-label={ariaLabel} className={cn("w-full", className)} style={{ height }} />;
+  return <div ref={ref} dir="ltr" role="img" aria-label={ariaLabel} className={cn("w-full transition-opacity duration-500", ready ? "opacity-100" : "opacity-0", className)} style={{ height }} />;
+}
+
+/** Runs chart inits one per idle slot (≈ one per frame), after the current paint. */
+const queue: (() => void)[] = [];
+let pumping = false;
+function pump() {
+  const next = queue.shift();
+  if (!next) { pumping = false; return; }
+  next();
+  const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(pump, { timeout: 120 }); else setTimeout(pump, 16);
+}
+function scheduleChart(fn: () => void): () => void {
+  let alive = true;
+  const job = () => { if (alive) fn(); };
+  queue.push(job);
+  if (!pumping) { pumping = true; requestAnimationFrame(() => requestAnimationFrame(pump)); }
+  return () => { alive = false; const i = queue.indexOf(job); if (i >= 0) queue.splice(i, 1); };
 }
 
 /* ---------------------------------------------------------------- option helpers */

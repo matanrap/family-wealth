@@ -2,11 +2,11 @@
 import { Logo } from "./logo";
 
 /** Elegant initial loading screen. */
-export function Splash({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+export function Splash({ error, onRetry, leaving }: { error?: string; onRetry?: () => void; leaving?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-bg">
+    <div aria-hidden={leaving || undefined} className={`fixed inset-0 z-[60] flex flex-col items-center justify-center gap-6 bg-bg ${leaving ? "pointer-events-none animate-[splash-out_.5s_cubic-bezier(.4,0,.2,1)_forwards]" : ""}`}>
       <div className="relative">
-        <div className="absolute inset-0 -m-10 rounded-full bg-primary/20 blur-3xl animate-pulse" />
+        <div className="absolute inset-0 -m-14 rounded-full bg-[radial-gradient(closest-side,rgba(212,175,95,0.28),transparent)] animate-[glow_2.4s_ease-in-out_infinite]" />
         <div className="relative animate-[pop_.7s_cubic-bezier(.2,.8,.2,1)_both]"><Logo size={64} /></div>
       </div>
       <div className="text-center animate-[rise_.6s_.2s_both]">
